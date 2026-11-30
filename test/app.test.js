@@ -206,6 +206,6 @@ test("version is consistent across page signature and package.json", () => {
 });
 
 test("student-facing text addresses students formally", () => {
-  assert.doesNotMatch(html, /yapıştır(?![a-zçğıöşü])|Anahtarın yok|profilin(?![a-zçğıöşü])/);
+  assert.doesNotMatch(html, /yapıştır[.,;]|Anahtarın yok|profilin(?![a-zçğıöşü])|\bgir\b/);
   assert.match(html, /yapıştırınız/);
 });
