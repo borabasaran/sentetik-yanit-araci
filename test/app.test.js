@@ -8,168 +8,196 @@ const start = html.indexOf("<script>") + "<script>".length;
 const end = html.indexOf("</script>", start);
 const source = html.slice(start, end);
 
-function runtime(overrides = {}) {
-  const elements = {
-    anon: { value: "ANON-1" }, profile: { value: "Mühendislik öğrencisi" },
-    a10: { value: "Teknolojiyi ölçülü kullanırım." },
-  };
+function runtime(overrides = {}, values = {}) {
+  const elements = { anon: { value: "a3412" }, ...values };
   const context = {
     location: { search: "" }, URLSearchParams, URL, AbortController, DOMException,
     setTimeout, clearTimeout, console,
-    document: { getElementById: id => elements[id] ?? { value: "" } },
+    document: { getElementById: id => elements[id] ?? { value: "" }, querySelectorAll: () => [], querySelector: () => null },
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={normalizeFormUrl,looksLikeGeminiKey,parseForm,checkFormReady,buildPrompt,extractJSON,bestOption,validateAnswers,resetFormState,callLLM,llmError,buildSubmission,cancelCurrent,submitForm,S,RUN,MODEL,TOOL_VERSION,FORM_PROXY};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
-test("normalizes supported Google Forms URLs", () => {
-  const { normalizeFormUrl } = runtime();
-  assert.equal(normalizeFormUrl("forms.gle/example"), "https://forms.gle/example");
-  assert.equal(normalizeFormUrl("https://docs.google.com/forms/d/e/ID/formResponse?x=1"), "https://docs.google.com/forms/d/e/ID/viewform");
-  assert.equal(normalizeFormUrl("https://example.com/form"), null);
-});
-
-test("accepts only Gemini-shaped keys", () => {
-  const { looksLikeGeminiKey } = runtime();
-  assert.equal(looksLikeGeminiKey("AIza1234567890123456789012345"), true);
-  assert.equal(looksLikeGeminiKey("sk-ant-example"), false);
-  assert.equal(looksLikeGeminiKey("sk-proj-example"), false);
-});
-
-function formHtml(items, title = "Test formu") {
+const LIKERT = ["1 = Kesinlikle katılmıyorum", "2 = Katılmıyorum", "3 = Kararsızım", "4 = Katılıyorum", "5 = Kesinlikle katılıyorum"];
+function formHtml(items, title = "Sentetik Yanıt Formu", id = "FORMID") {
   const data = []; data[1] = []; data[1][1] = items; data[3] = title;
-  return `<script>FB_PUBLIC_LOAD_DATA_ = ${JSON.stringify(data)};</script>`;
+  return `<a href="https://docs.google.com/forms/d/e/${id}/viewform"></a><script>FB_PUBLIC_LOAD_DATA_ = ${JSON.stringify(data)};</script>`;
 }
-const SYSTEM_ITEMS = [
-  [null, "Anonim kodunuz", null, 0, [[101, [], 1]]],
-  [null, "Model", null, 0, [[104, [], 0]]],
-  [null, "Deneme sayısı", null, 0, [[105, [], 0]]],
-];
+let nid = 100;
+const sys = t => [null, t, null, 0, [[nid++, [], 0]]];
+const SYSTEM_ITEMS = ["Anonim kodunuz", "Sağlayıcı", "Model", "Koşul", "Tekrar", "Deneme sayısı", "Araç sürümü", "Parametreler", "A10 kaynağı", "Ders adı", "Üretim zamanı"].map(sys)
+  .concat([[null, "Profil girdisi", null, 1, [[nid++, [], 0]]], [null, "Ham çıktı", null, 1, [[nid++, [], 0]]]]);
+const lik = (code, text) => [null, `${code}. ${text}`, null, 2, [[nid++, LIKERT.map(o => [o]), 0]]];
+const open = (code, text) => [null, `${code}. ${text}`, null, 1, [[nid++, [], 0]]];
+const SURVEY = [lik("B1", "Farkındayım."), lik("C1", "Katkı sağlar."), lik("D1", "Aktif katıldım."), lik("E1", "Kontrol ederim."), open("F1", "Hangi amaçla?"), open("F4", "Nasıl bakıyorsunuz?")];
+const PROFILE = { a1: "1. sınıf", a4: "Hemen her gün", a5: "Gemini", a6: ["Çeviri", "Dil pratiği"], a7: "Orta", a8: "Yüksek", a9: "Orta",
+  course: "Almanca Sözlü İletişim Becerileri", a10: "Derslere düzenli katılırım ve yapay zekâyı çeviri için kullanırım. Sınavlardan önce çalışırım.", a10src: "birinci oturum" };
 
-test("parses text, choice and grid rows and marks system fields", () => {
+test("detects the provider from the key shape", () => {
+  const { detectProvider } = runtime();
+  assert.equal(detectProvider("AIza1234567890123456789012345"), "gemini");
+  assert.equal(detectProvider("sk-ant-api03-abcdefghijklmnop"), "anthropic");
+  assert.equal(detectProvider("sk-proj-abcdefghijklmnop"), "openai");
+  assert.equal(detectProvider("merhaba"), null);
+});
+
+test("anonymous code follows the first-letter plus four digits rule", () => {
+  const { normalizeCode, validCode } = runtime();
+  assert.equal(normalizeCode(" a3412 "), "A3412");
+  assert.equal(normalizeCode("ş8056"), "Ş8056");
+  assert.equal(validCode("A3412"), true);
+  assert.equal(validCode("AY0342"), false);
+});
+
+test("parses the synthetic form, item codes and system fields", () => {
   const { parseForm, checkFormReady } = runtime();
-  const parsed = parseForm(formHtml([
-    ...SYSTEM_ITEMS,
-    [null, "Seçimin", null, 2, [[102, [["A"], ["B"], ["", null, null, null, 1]], 1]]],
-    [null, "Tablo", null, 7, [[103, [["1"], ["2"]], 1, ["Satır 1"]]]],
-  ]));
-  assert.equal(parsed.title, "Test formu");
-  assert.equal(parsed.questions.length, 5);
-  assert.deepEqual(Array.from(parsed.questions.slice(0, 3), q => q.autofill), ["anon", "model", "attempts"]);
-  assert.deepEqual(Array.from(parsed.questions[3].options), ["A", "B"], "boş 'Diğer' seçeneği elenmeli");
-  assert.match(parsed.questions[4].title, /Satır 1/);
+  const parsed = parseForm(formHtml([...SYSTEM_ITEMS, ...SURVEY]));
+  assert.equal(parsed.formId, "FORMID");
+  assert.deepEqual(Array.from(parsed.questions.filter(q => q.code), q => q.code), ["B1", "C1", "D1", "E1", "F1", "F4"]);
+  assert.ok(parsed.questions.some(q => q.autofill === "raw"));
   assert.equal(checkFormReady(parsed), null);
 });
 
-test("a survey question that merely mentions 'model' is not treated as a system field", () => {
-  const { parseForm } = runtime();
-  const parsed = parseForm(formHtml([
-    [null, "Yapay zekâ modelleri hakkında ne düşünüyorsun?", null, 0, [[200, [], 1]]],
-    ...SYSTEM_ITEMS,
-  ]));
-  assert.equal(parsed.questions[0].autofill, undefined);
-  assert.equal(parsed.questions[2].autofill, "model");
-});
-
-test("rejects forms missing system fields or with unsupported required questions", () => {
+test("rejects a form without the required system fields", () => {
   const { parseForm, checkFormReady } = runtime();
-  const noSystem = checkFormReady(parseForm(formHtml([[null, "Görüş", null, 1, [[1, [], 1]]]])));
-  assert.ok(noSystem);
-  assert.match(noSystem.detail, /Anonim kodunuz/);
-  assert.match(noSystem.detail, /Model/);
-  assert.match(noSystem.detail, /Deneme sayısı/);
-  const withDate = checkFormReady(parseForm(formHtml([...SYSTEM_ITEMS, [null, "Doğum tarihi", null, 9, [[9, null, 1]]], [null, "Görüş", null, 1, [[1, [], 1]]]])));
-  assert.ok(withDate);
-  assert.match(withDate.detail, /Doğum tarihi/);
+  const err = checkFormReady(parseForm(formHtml(SURVEY)));
+  assert.ok(err);
+  assert.match(err.detail, /Koşul/);
+  assert.match(err.detail, /Tekrar/);
 });
 
-test("builds a profile and A10 grounded prompt without anonymous code", () => {
-  const { buildPrompt, S } = runtime();
-  S.questions = [{ entryId: "1", title: "Görüşün?", type: 1, options: [], required: true }];
-  const prompt = buildPrompt();
-  assert.match(prompt, /Mühendislik öğrencisi/);
-  assert.match(prompt, /Teknolojiyi ölçülü kullanırım/);
-  assert.doesNotMatch(prompt, /ANON-1/);
+test("maps 1-5 values to labelled options", () => {
+  const { likertOption } = runtime();
+  assert.equal(likertOption(4, LIKERT), "4 = Katılıyorum");
+  assert.equal(likertOption("2", LIKERT), "2 = Katılmıyorum");
+  assert.equal(likertOption(6, LIKERT), null);
+  assert.equal(likertOption(3, ["1", "2", "3", "4", "5"]), "3");
 });
 
-test("validates required answers and avoids ambiguous fuzzy options", () => {
-  const { validateAnswers, bestOption, S } = runtime();
-  S.questions = [
-    { entryId: "1", title: "Zorunlu", type: 1, options: [], required: true },
-    { entryId: "2", title: "Seçim", type: 2, options: ["Evet bazen", "Evet sık"], required: true },
-  ];
-  const result = validateAnswers({ answers: { 1: "Yanıt", 2: "Evet" } });
-  assert.deepEqual(Array.from(result.missing), ["Seçim"]);
-  assert.equal(bestOption("Evet", ["Evet bazen", "Evet sık"]), null);
+test("profile prompt follows the protocol and never contains the anonymous code", () => {
+  const { parseForm, buildPrompt } = runtime();
+  const form = parseForm(formHtml([...SYSTEM_ITEMS, ...SURVEY]));
+  const p = buildPrompt("profil", PROFILE, form);
+  assert.match(p, /Bu öğrenci gibi davranarak anketi doldur/);
+  assert.match(p, /Bölüm\/Program: Alman Dili Eğitimi/);
+  assert.match(p, /D bölümü için düşündüğü ders: Almanca Sözlü İletişim Becerileri/);
+  assert.match(p, /Derslere düzenli katılırım/);
+  assert.match(p, /B1\. Farkındayım\./);
+  assert.match(p, /JSON/);
+  assert.doesNotMatch(p, /A3412/i);
 });
 
-test("resets generation logs when the form changes", () => {
-  const { resetFormState, S } = runtime();
-  S.answers = { 1: "x" }; S.attempts = 2; S.log = [{ raw: "old" }];
-  resetFormState();
-  assert.equal(S.answers, null);
-  assert.equal(S.attempts, 0);
-  assert.equal(S.log.length, 0);
+test("zero-context prompt contains no personal data", () => {
+  const { parseForm, buildPrompt } = runtime();
+  const form = parseForm(formHtml([...SYSTEM_ITEMS, ...SURVEY]));
+  const p = buildPrompt("sifir", PROFILE, form);
+  assert.match(p, /tipik bir lisans öğrencisi gibi davran/);
+  assert.doesNotMatch(p, /Derslere düzenli katılırım/);
+  assert.doesNotMatch(p, /Sözlü İletişim/);
+  assert.doesNotMatch(p, /ÖĞRENCİ PROFİLİ/);
 });
 
-test("calls the single fixed Gemini model with the key in a header, never in the URL", async () => {
-  let seenUrl, seenOptions;
+test("a generation is valid only if every item is answered", () => {
+  const { parseForm, validateGenerated } = runtime();
+  const form = parseForm(formHtml([...SYSTEM_ITEMS, ...SURVEY]));
+  const ok = validateGenerated({ B1: 4, C1: "3", D1: 5, E1: 2, F1: "Çeviri için.", F4: "Kararsızım." }, form);
+  assert.equal(ok.missing.length, 0);
+  assert.equal(ok.out.B1.option, "4 = Katılıyorum");
+  const bad = validateGenerated({ B1: 9, C1: 3, D1: 5, E1: 2, F1: "" }, form);
+  assert.deepEqual(Array.from(bad.missing), ["B1", "F1", "F4"]);
+});
+
+test("six slots: two conditions times three repeats; the shown one is profile repeat 1", () => {
+  const { makeSlots, shownSlot, S, REPEATS } = runtime();
+  S.slots = makeSlots();
+  assert.equal(REPEATS, 3);
+  assert.equal(S.slots.length, 6);
+  assert.deepEqual(Array.from(S.slots, s => s.condition + s.repeat), ["profil1", "profil2", "profil3", "sifir1", "sifir2", "sifir3"]);
+  assert.equal(shownSlot().condition, "profil");
+  assert.equal(shownSlot().repeat, 1);
+});
+
+test("there is no way to regenerate or pick a preferred answer", () => {
+  assert.doesNotMatch(html, /Beğenmedim/);
+  assert.doesNotMatch(html, /yeniden yanıtla/i);
+});
+
+test("each provider is called with its fixed model and the key only in headers", async () => {
+  const seen = [];
   const fetch = async (url, options) => {
-    seenUrl = url; seenOptions = options;
-    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "düşünce", thought: true }, { text: "{}" }] } }] }) };
+    seen.push({ url, options });
+    if (url.includes("googleapis")) return { ok: true, json: async () => ({ modelVersion: "gemini-x", candidates: [{ content: { parts: [{ text: "düşünce", thought: true }, { text: "{}" }] } }] }) };
+    if (url.includes("openai")) return { ok: true, json: async () => ({ model: "gpt-x", choices: [{ message: { content: "{}" } }] }) };
+    return { ok: true, json: async () => ({ model: "claude-x", content: [{ type: "text", text: "{}" }] }) };
   };
-  const { callLLM, MODEL } = runtime({ fetch });
-  const controller = new AbortController();
-  const out = await callLLM("prompt", "AIzaKEY", controller.signal);
-  assert.equal(out, "{}", "düşünce parçaları çıktıya karışmamalı");
-  assert.match(seenUrl, new RegExp("/models/" + MODEL + ":generateContent$"));
-  assert.doesNotMatch(seenUrl, /key=/);
-  assert.equal(seenOptions.headers["x-goog-api-key"], "AIzaKEY");
-  assert.equal(seenOptions.signal, controller.signal);
+  const { callLLM, PROVIDERS } = runtime({ fetch });
+  const g = await callLLM("gemini", "p", "AIzaKEY", undefined);
+  assert.equal(g.text, "{}", "düşünce parçaları çıktıya karışmamalı");
+  assert.equal(g.model, "gemini-x");
+  assert.match(seen[0].url, new RegExp("/models/" + PROVIDERS.gemini.model + ":generateContent$"));
+  assert.doesNotMatch(seen[0].url, /key=/);
+  assert.equal(seen[0].options.headers["x-goog-api-key"], "AIzaKEY");
+
+  await callLLM("openai", "p", "sk-proj-KEY", undefined);
+  assert.equal(seen[1].url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(seen[1].options.headers.Authorization, "Bearer sk-proj-KEY");
+  assert.equal(JSON.parse(seen[1].options.body).model, PROVIDERS.openai.model);
+
+  await callLLM("anthropic", "p", "sk-ant-KEY", undefined);
+  assert.equal(seen[2].url, "https://api.anthropic.com/v1/messages");
+  assert.equal(seen[2].options.headers["x-api-key"], "sk-ant-KEY");
+  assert.equal(seen[2].options.headers["anthropic-dangerous-direct-browser-access"], "true");
+  assert.equal(JSON.parse(seen[2].options.body).model, PROVIDERS.anthropic.model);
 });
 
-test("never falls back to another model", async () => {
-  const calls = [];
-  const fetch = async url => { calls.push(url); return { ok: false, status: 404, json: async () => ({ error: { message: "model not found" } }) }; };
-  const { callLLM } = runtime({ fetch });
-  await assert.rejects(callLLM("p", "AIzaKEY"), /araştırmacına bildir/);
-  assert.equal(calls.length, 1);
-});
-
-test("maps quota, overload and key errors to clear messages", () => {
+test("maps quota, balance, overload and key errors to clear messages", () => {
   const { llmError } = runtime();
-  assert.match(llmError(429, "quota exceeded for model").message, /kullanım sınırı/);
-  assert.match(llmError(503, "overloaded").message, /yoğun/);
-  assert.match(llmError(400, "API key not valid").message, /API anahtarı/);
+  assert.match(llmError(429, "rate limit", "gemini").message, /kullanım sınırı/);
+  assert.match(llmError(429, "insufficient_quota You exceeded your current quota", "openai").message, /bakiye/);
+  assert.match(llmError(400, "Your credit balance is too low", "anthropic").message, /bakiye/);
+  assert.match(llmError(503, "overloaded", "gemini").message, /yoğun/);
+  assert.match(llmError(401, "invalid x-api-key", "anthropic").message, /API anahtarı/);
 });
 
-test("fills anonymous code, model and attempt count into the submission", () => {
-  const { buildSubmission, S, MODEL } = runtime();
-  S.pages = 2; S.attempts = 3;
-  S.questions = [
-    { entryId: "101", title: "Anonim kodunuz", type: 0, options: [], required: true, autofill: "anon" },
-    { entryId: "104", title: "Model", type: 0, options: [], required: false, autofill: "model" },
-    { entryId: "105", title: "Deneme sayısı", type: 0, options: [], required: false, autofill: "attempts" },
-    { entryId: "1", title: "Soru", type: 4, options: ["A", "B"], required: true },
-  ];
-  S.answers = { 1: ["A", "B"] };
-  const vals = JSON.parse(JSON.stringify(buildSubmission()));
-  assert.deepEqual(vals.filter(([k]) => k === "entry.101").map(x => x[1]), ["ANON-1"]);
-  assert.deepEqual(vals.filter(([k]) => k === "entry.104").map(x => x[1]), [MODEL]);
-  assert.deepEqual(vals.filter(([k]) => k === "entry.105").map(x => x[1]), ["3"]);
-  assert.deepEqual(vals.filter(([k]) => k === "entry.1").map(x => x[1]), ["A", "B"]);
-  assert.deepEqual(vals.find(([k]) => k === "pageHistory"), ["pageHistory", "0,1"]);
+test("submission carries system fields, condition, repeat and labelled answers", () => {
+  const { parseForm, buildSubmission, makeSlots, S, PROVIDERS } = runtime();
+  S.form = parseForm(formHtml([...SYSTEM_ITEMS, ...SURVEY]));
+  S.profile = PROFILE;
+  S.slots = makeSlots();
+  const slot = S.slots[4];
+  slot.tries = 2; slot.model = "gpt-x"; slot.raw = "{}"; slot.time = "2026-12-01T10:00:00Z";
+  slot.answers = { B1: { value: 4, option: "4 = Katılıyorum" }, F1: { value: "Metin", option: "Metin" } };
+  const vals = JSON.parse(JSON.stringify(buildSubmission(slot, "openai")));
+  const byTitle = t => { const q = S.form.questions.find(q => q.title === t); return vals.filter(([k]) => k === "entry." + q.entryId).map(x => x[1]); };
+  assert.deepEqual(byTitle("Anonim kodunuz"), ["A3412"]);
+  assert.deepEqual(byTitle("Sağlayıcı"), [PROVIDERS.openai.label]);
+  assert.deepEqual(byTitle("Model"), ["gpt-x"]);
+  assert.deepEqual(byTitle("Koşul"), ["Sıfır-bağlam"]);
+  assert.deepEqual(byTitle("Tekrar"), ["2"]);
+  assert.deepEqual(byTitle("Deneme sayısı"), ["2"]);
+  assert.deepEqual(byTitle("A10 kaynağı"), ["birinci oturum"]);
+  assert.deepEqual(byTitle("B1. Farkındayım."), ["4 = Katılıyorum"]);
+  assert.deepEqual(vals.find(([k]) => k === "pageHistory"), ["pageHistory", "0"]);
 });
 
-test("form proxy cannot be overridden from the page URL", () => {
+test("profile completeness is required before generation", () => {
+  const { profileProblems } = runtime();
+  assert.equal(profileProblems(PROFILE).length, 0);
+  const probs = profileProblems({ ...PROFILE, a10: "Kısa.", course: "", a10src: "" });
+  assert.ok(probs.some(p => /ders adı/.test(p)));
+  assert.ok(probs.some(p => /tanıtım metni/.test(p)));
+});
+
+test("form proxy and form addresses cannot be overridden from the page URL", () => {
   const { FORM_PROXY } = runtime({ location: { search: "?proxy=https://evil.example/x" } });
   assert.match(FORM_PROXY, /^https:\/\/script\.google\.com\/macros\/s\//);
-  assert.doesNotMatch(source, /get\("proxy"\)/);
+  assert.doesNotMatch(source, /URLSearchParams\(location/);
 });
 
-test("version is consistent across page signature, log and package.json", () => {
+test("version is consistent across page signature and package.json", () => {
   const { TOOL_VERSION } = runtime();
   const imza = fs.readFileSync(new URL("../imza.js", import.meta.url), "utf8");
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -177,42 +205,7 @@ test("version is consistent across page signature, log and package.json", () => 
   assert.equal(pkg.version, TOOL_VERSION + ".0");
 });
 
-test("cancels the active operation", () => {
-  const { cancelCurrent, RUN } = runtime();
-  RUN.controller = new AbortController();
-  cancelCurrent();
-  assert.equal(RUN.cancelled, true);
-  assert.equal(RUN.controller.signal.aborted, true);
-});
-
-test("uses an honest unverified delivery state", () => {
-  assert.match(html, /İletim denendi/);
-  assert.match(html, /kesin teslim doğrulanamadı/);
-  assert.doesNotMatch(html, /Gönderildi, teşekkürler/);
-});
-
-test("transitions to the unverified delivery state only after form submit is invoked", () => {
-  let submitted = 0;
-  const elements = {
-    ebox: { hidden: true, textContent: "", scrollIntoView() {} },
-    btnSend: { disabled: false, innerHTML: "", textContent: "" },
-    mainCard: { hidden: false }, doneCard: { hidden: true },
-    anon: { value: "ANON-1" }, profile: { value: "Profil" }, a10: { value: "A10" },
-  };
-  const document = {
-    getElementById: id => elements[id],
-    createElement: tag => tag === "form" ? {
-      method: "", action: "", target: "", style: {}, acceptCharset: "", appendChild() {},
-      submit() { submitted++; }, remove() {},
-    } : { type: "", name: "", value: "" },
-    body: { appendChild() {} },
-  };
-  const { submitForm, S } = runtime({ document, window: { scrollTo() {} }, setTimeout: fn => { fn(); return 1; } });
-  S.formId = "FORM";
-  S.questions = [{ entryId: "1", title: "Soru", type: 1, options: [], required: true }];
-  S.answers = { 1: "Yanıt" };
-  submitForm();
-  assert.equal(submitted, 1);
-  assert.equal(elements.mainCard.hidden, true);
-  assert.equal(elements.doneCard.hidden, false);
+test("student-facing text addresses students formally", () => {
+  assert.doesNotMatch(html, /yapıştır(?![a-zçğıöşü])|Anahtarın yok|profilin(?![a-zçğıöşü])/);
+  assert.match(html, /yapıştırınız/);
 });

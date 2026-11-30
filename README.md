@@ -1,97 +1,97 @@
-# Sentetik Öğrenci Yanıtı Üretim Aracı: Kurulum ve Kullanım Kılavuzu
+# Sentetik Öğrenci Yanıtı Üretim Aracı (2. Oturum): Kurulum ve Kullanım Kılavuzu
 
-Tek sayfalık (`index.html`) statik web uygulaması. Öğrenci, araştırmacının gönderdiği sentetik form bağlantısını yapıştırır ve kendi Google Gemini API anahtarını girer. Araç formu çözümler, öğrencinin profiline dayanarak formu Gemini'ye doldurtur ve üretilen yanıtları forma gönderir.
+Tek sayfalık (`index.html`) statik web uygulaması. Araştırmanın 2. oturumunda öğrenci, halihazırda sahip olduğu kişisel API anahtarını (Google Gemini, OpenAI veya Anthropic) ve profil bilgilerini girer. Araç, Araç 3 v3 protokolüne göre her öğrenci için **altı üretim** yapar (profil-temelli ve sıfır-bağlam koşullarında üçer tekrar), hepsini sentetik yanıt formuna kaydeder ve öğrenciye yalnızca **profil-temelli koşulun 1. üretimini** gösterir. Ardından öğrenci değerlendirme formuna (Araç 2) yönlendirilir.
 
-Tüm sentetik yanıtlar **tek ve sabit bir modelden** üretilir (`gemini-3.8-flash`). Başka bir modele veya sağlayıcıya geçiş yoktur; model yanıt vermezse öğrenci açık bir hata mesajı görür.
+Sayfa: `https://borabasaran.github.io/sentetik-yanit-araci/`
 
----
-
-## 1. GitHub Pages'te Yayın
-
-1. Depo **Public** olmalıdır.
-2. Depo → **Settings → Pages** → Source: `Deploy from a branch`, Branch: `main` / `(root)` → Save.
-3. Adres: `https://borabasaran.github.io/sentetik-yanit-araci/`
-4. Bu bağlantıyı öğrencilere 2. oturum yönergesiyle birlikte gönderin.
-
-`main` dalına yapılan her değişiklik birkaç dakika içinde yayına yansır. Görünür her değişiklikte sürüm üç yerde birlikte artırılır: `index.html` içindeki `TOOL_VERSION`, `imza.js` içindeki `SURUM` ve `package.json`. Testler bu üçünün uyumunu denetler.
+Görünür her değişiklikte sürüm üç yerde birlikte artırılır: `index.html` içindeki `TOOL_VERSION`, `imza.js` içindeki `SURUM` ve `package.json`. Testler bu üçünün uyumunu denetler.
 
 ---
 
-## 2. Google Forms Tarafında Yapılması Gerekenler (Araştırmacı)
+## 1. Kurulum (araştırmacı)
 
-**Metodolojik ayrım:** Araca yapıştırılacak form, öğrencilerin kendi doldurduğu ana anket **değil**, sentetik yanıtlar için açılan **ayrı kopya form** olmalıdır (ör. başlığı "… Sentetik Yanıt Formu"). Böylece insan verisi ile sentetik veri hiçbir zaman aynı yanıt havuzuna karışmaz (bkz. Ek-4 LLM Protokolü, ilke 1).
+1. `kurulum/Oturum2_Form_Kurulum.gs` dosyasını script.google.com'da yeni bir projeye yapıştırın ve `ikinciOturumFormlariniOlustur` işlevini çalıştırın. İki form oluşur:
+   - **Sentetik Yanıt Formu:** öğrencilere verilmez, araç doldurur.
+   - **Değerlendirme Formu (Araç 2):** öğrenciler doldurur.
+2. Günlükte yazan iki **viewform** bağlantısını `index.html` içindeki `SENTETIK_FORM_URL` ve `DEGERLENDIRME_FORM_URL` sabitlerine yazın, sürümü artırıp depoya kaydedin.
+3. Öğrencilere yalnızca aracın sayfa bağlantısını verin.
 
-### Ayarlar
+### Sentetik yanıt formunun yapısı
 
-**Ayarlar → Yanıtlar:** "E-posta adreslerini topla" **kapalı**; "Oturum açma gerekli / kuruluşla sınırla" **kapalı**; "Yanıtları 1 ile sınırla" **kapalı**. Aksi hâlde araç formu okuyamaz ve gönderemez.
+Betik formu bu yapıyla kurar; elle değiştirilmemelidir.
 
-### Sistem alanları (zorunlu)
-
-Formun başına aşağıdaki **kısa yanıt** sorularını ekleyin. Başlıklar tam olarak böyle yazılmalıdır (büyük/küçük harf önemli değil). Araç bunları kendisi doldurur ve yapay zekâya göndermez.
-
-| Soru başlığı | Araç ne yazar | Zorunlu mu |
+| Alan | Tür | Araç ne yazar |
 |---|---|---|
-| `Anonim kodunuz` | Öğrencinin girdiği anonim kod | Evet |
-| `Model` | Kullanılan model adı (`gemini-3.8-flash`) | Evet |
-| `Deneme sayısı` | Öğrencinin gönderdiği yanıta kadar kaç üretim yaptığı | Evet |
-| `Araç sürümü` | Aracın sürümü (ör. `10.0`) | İsteğe bağlı |
+| `Anonim kodunuz` | kısa yanıt | Öğrencinin kodu (büyük harfe çevrilmiş) |
+| `Sağlayıcı` | kısa yanıt | Google Gemini / OpenAI (ChatGPT) / Anthropic (Claude) |
+| `Model` | kısa yanıt | API yanıtından dönen tam model sürüm adı |
+| `Koşul` | kısa yanıt | Profil-temelli / Sıfır-bağlam |
+| `Tekrar` | kısa yanıt | 1, 2, 3 |
+| `Deneme sayısı` | kısa yanıt | O üretim için yapılan istek sayısı |
+| `Araç sürümü` | kısa yanıt | ör. 11.0 |
+| `Parametreler` | kısa yanıt | Sağlayıcıya gönderilen üretim parametreleri |
+| `A10 kaynağı` | kısa yanıt | birinci oturum / yeniden yazıldı |
+| `Ders adı` | kısa yanıt | D bölümü için düşünülen ders |
+| `Üretim zamanı` | kısa yanıt | ISO zaman damgası |
+| `Profil girdisi` | paragraf | Modele verilen profil bilgileri (JSON) |
+| `Ham çıktı` | paragraf | Modelin ham çıktısı |
+| `B1.` … `E6.` | çoktan seçmeli | `1 = Kesinlikle katılmıyorum` … `5 = Kesinlikle katılıyorum` |
+| `F1.` … `F4.` | paragraf | Açık uçlu yanıt |
 
-Bu alanlardan biri eksikse araç formu kabul etmez ve öğrenciye "araştırmacına bildir" der. Böylece eşleştirme ve protokol kayıtları eksik veri toplanmadan önce yakalanır. `Model` ve `Deneme sayısı` sorularını Forms'ta zorunlu işaretlemeniz gerekmez; araç her gönderimde doldurur.
-
-### Desteklenen soru türleri
-
-Kısa yanıt, paragraf, çoktan seçmeli, açılır liste, onay kutuları, doğrusal ölçek, çoktan seçmeli tablo (grid).
-
-- Tarih, saat, dosya yükleme, yıldızlı derecelendirme gibi türler **kullanılmamalıdır**. Bunlardan biri zorunlu ise araç formu baştan reddeder; zorunlu değilse atlar.
-- Sorulara **yanıt doğrulama kuralı** (en az karakter, sayı aralığı vb.) koymayın. Google böyle bir kurala uymayan gönderimi sessizce reddeder ve araç bunu göremez.
-- Seçenekli sorularda **"Diğer" seçeneğini** kullanmayın.
-- Ölçek ve tablo seçenek etiketleri sade tutulursa ("1"–"5") eşleştirme en sağlıklı çalışır.
-
----
-
-## 3. Öğrenci Akışı
-
-1. **Gemini API anahtarı:** Öğrenci Google AI Studio'dan aldığı anahtarı girer. Anahtar yalnızca tarayıcıdan doğrudan Google'a gider; saklanmaz, başka hiçbir yere iletilmez. ChatGPT veya Claude anahtarı girilirse araç uyarır.
-2. **Form bağlantısı:** Sentetik form bağlantısı yapıştırılır.
-3. **Anonim kod (zorunlu), kısa profil ve A10 tanıtım metni** (1. oturumdakiyle aynı) girilir.
-4. **Yanıt üretimi:** Araç formu okur, sistem alanlarını denetler, profil ve A10 metnini prompta ekler ve modelden bu bilgilerle çelişmeyen, idealize edilmemiş öğrenci yanıtları ister. Yanıtlar salt okunur gösterilir; öğrenci düzenleyemez, yalnızca yeniden ürettirebilir. Her üretim deneme sayısını bir artırır.
-5. **Gönderim:** Yanıtlar, anonim kod, model adı ve deneme sayısıyla birlikte forma iletilir. Google sonucu farklı kökenden olduğu için tarayıcı kesin teslim bilgisini okuyamaz; araç yalnızca **iletim denendi** der. Öğrenci isterse üretim kaydını (JSON) indirebilir.
+İlk yedi alan zorunludur: biri eksikse araç formu kabul etmez ve öğrenciye "araştırmacıya bildiriniz" der. Madde başlıklarının madde numarasıyla başlaması (`B1. …`) gerekir; araç maddeleri bu numaralardan tanır.
 
 ---
 
-## 4. Teknik Notlar
+## 2. Modeller (sağlayıcı başına tek ve sabit)
 
-- **Model:** `gemini-3.8-flash`, sıcaklık `1.0`, düşünme düzeyi `low`. Google, Gemini 3 ailesinde sıcaklığın varsayılan 1.0'da bırakılmasını öneriyor; düşürülmesi döngüye girme ve kalite kaybına yol açabiliyor. Düşük düşünme düzeyi yanıt süresini kısaltır. Bu üç değer `index.html` başındaki yapılandırma bölümündedir.
-- **Yedek model yoktur.** Model kullanılamazsa (404) öğrenci "araştırmacına bildir" mesajı görür; kota aşımı (429) ve yoğunluk (5xx) için ayrı, açık mesajlar vardır.
-- **API anahtarı** istek başlığında (`x-goog-api-key`) gönderilir, adres satırında yer almaz.
-- **Zaman aşımı:** Yapay zekâ yanıtı için 60 saniye. Öğrenci işlemi iptal edebilir.
-- **Form okuma aracısı:** Google Forms sayfası tarayıcıdan doğrudan okunamadığı için araç yalnızca `FORM_PROXY` sabitinde tanımlı Google Apps Script aracısını kullanır. Bu adres sayfa bağlantısıyla değiştirilemez; genel, üçüncü taraf CORS aracılarına veri gönderilmez.
-- **Gönderim:** Yanıtlar `formResponse` uç noktasına gizli form POST'u ile iletilir. Tarayıcı güvenliği nedeniyle Google'dan dönen sonuç okunamaz; araç kesin başarı iddiasında bulunmaz.
-- **Zorunlu soru koruması:** Model zorunlu bir soruyu geçerli seçenekle yanıtlamazsa gönderime izin verilmez; öğrenciden yeniden üretmesi istenir.
-- **Gizlilik:** Sayfa kalıcı tarayıcı depolaması kullanmaz. Gemini'ye kısa profil, A10 metni ve anket soruları gider; anonim kod gönderilmez, yalnız forma yazılır. İndirilen üretim kaydı profil ve A10 içeren promptu ve anonim kodu içerir; güvenli saklanmalıdır.
-- **Üretim kaydı (JSON):** Araç sürümü, model ayarları, form yapısı, gönderilen yanıtlar, deneme sayısı, başarılı üretimlerin prompt ve ham çıktıları ile başarısız denemelerin hata bilgisi.
+| Sağlayıcı | Model | Parametreler |
+|---|---|---|
+| Google Gemini | `gemini-3.8-flash` | temperature 1.0, thinking level low |
+| OpenAI | `gpt-6.1-terra` | temperature varsayılan, reasoning effort low |
+| Anthropic | `claude-haiku-5-5` | temperature 1.0, max tokens 8000 |
 
-### Analiz notu
-
-Aynı öğrenci sayfayı yenileyip yeniden gönderebilir. Yanıtlar sayfasında aynı anonim kodla birden fazla satır görürseniz hangi kaydın esas alınacağını (ör. ilk gönderim) analizden önce belirleyin ve raporlayın.
+Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca değiştirilmez. Yedek modele geçiş yoktur. Anahtarın türü önekinden tanınır: `AIza…` Gemini, `sk-ant-…` Anthropic, diğer `sk-…` OpenAI.
 
 ---
 
-## 5. Pilot Kontrol Listesi
+## 3. Öğrenci akışı
 
-- [ ] Sentetik form kopyası oluşturuldu, başlığı ayrıştırıldı, oturum açma ve e-posta toplama kapalı
-- [ ] `Anonim kodunuz`, `Model`, `Deneme sayısı` kısa yanıt soruları eklendi
-- [ ] Desteklenmeyen soru türü, yanıt doğrulama kuralı ve "Diğer" seçeneği yok
-- [ ] Araç bağlantısı GitHub Pages'te açılıyor (masaüstü ve telefon); sayfa altında güncel sürüm görünüyor
-- [ ] **Ücretsiz** bir Gemini anahtarıyla `gemini-3.8-flash` yanıt veriyor (kota hatası alınmıyor)
-- [ ] Uçtan uca deneme: form çözümleme → üretim → gönderim → Yanıtlar sekmesinde kayıt
-- [ ] Yanıtlar sekmesinde `Model` ve `Deneme sayısı` sütunları dolu geliyor
-- [ ] Grid ve ölçek maddeleri doğru eşleşiyor
-- [ ] JSON üretim kaydı iniyor ve okunuyor
+1. Anonim kod (ad baş harfi + telefonun son dört hanesi, ör. A3412).
+2. API anahtarı. Araç sağlayıcıyı tanır ve gösterir. Anahtar saklanmaz, yalnızca tarayıcıdan sağlayıcıya gider.
+3. Profil: A1, A4-A9 (Araç 1 seçenekleriyle), D bölümü için ders adı, A10 tanıtım metni ve metnin kaynağı.
+4. Onay kutusu (birinci oturumda Onam 2 ve 3 işaretlenmiş olmalı).
+5. **Yanıtları üret:** altı istek paralel gönderilir. Bir üretim teknik nedenle başarısız olursa (ağ, kota, eksik madde) yalnızca o üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
+6. Altı üretim sentetik forma ayrı satırlar olarak gönderilir, ardından öğrenciye profil-temelli 1. üretim gösterilir. **Yeniden üretme veya yanıt seçme yoktur.**
+7. **Değerlendirme formunu aç:** Araç 2 formu, anonim kod önceden doldurulmuş olarak yeni sekmede açılır; öğrenci formu doldururken yanıtlara bakabilir.
 
 ---
 
-## 6. Form Aracısı: Google Apps Script
+## 4. Teknik notlar
+
+- **Form okuma aracısı:** Google Forms sayfası tarayıcıdan doğrudan okunamadığı için araç yalnızca `FORM_PROXY` sabitindeki Apps Script aracısını kullanır. Form adresleri ve aracı sayfa bağlantısıyla değiştirilemez.
+- **Gönderim:** Her satır `formResponse` uç noktasına `no-cors` POST ile iletilir. Google'dan dönen sonuç tarayıcıda okunamadığı için araç kesin teslim iddiasında bulunmaz; ağ hatasında bir kez yineler, yine başarısızsa öğrenciye araştırmacıya bildirmesini söyler.
+- **Tarayıcıdan doğrudan çağrı:** OpenAI ve Anthropic API'leri tarayıcıdan çağrılır; Anthropic için `anthropic-dangerous-direct-browser-access` başlığı gönderilir. Anahtar adres satırında yer almaz.
+- **Gizlilik:** Sayfa kalıcı tarayıcı depolaması kullanmaz. Sağlayıcıya profil bilgileri, A10 metni ve anket maddeleri gider; anonim kod gönderilmez. Sıfır-bağlam isteminde hiçbir kişisel bilgi yoktur.
+
+### Analiz notları
+
+- Aynı öğrenci sayfayı yenileyip yeniden üretim yapabilir. Araç 3 v3, bölüm 7'ye göre aynı kodla birden fazla kayıt varsa **zaman damgası en erken olan** altı satır kullanılır.
+- Öğrenciye gösterilen yanıt: `Koşul = Profil-temelli` ve `Tekrar = 1` olan satır.
+
+---
+
+## 5. Pilot kontrol listesi
+
+- [ ] `Oturum2_Form_Kurulum.gs` çalıştırıldı, iki form ve iki yanıt tablosu oluştu
+- [ ] Form bağlantıları `index.html` sabitlerine yazıldı, sayfada "yapılandırılmadı" uyarısı görünmüyor
+- [ ] Gemini anahtarıyla uçtan uca deneme: altı satır sentetik tabloda, `Koşul`, `Tekrar`, `Model` dolu
+- [ ] OpenAI ve/veya Anthropic anahtarıyla en az bir deneme
+- [ ] Değerlendirme formu anonim kod dolu olarak açılıyor, yanıt tabloya düşüyor
+- [ ] Telefonda sayfa düzgün görünüyor; sayfa altında güncel sürüm yazıyor
+
+---
+
+## 6. Form aracısı: Google Apps Script
 
 Araç, formu Google'ın altyapısı üzerinden okuyan bir Apps Script aracısı kullanır. Mevcut aracı `index.html` içindeki `FORM_PROXY` sabitinde tanımlıdır. Yeniden kurmak gerekirse:
 
