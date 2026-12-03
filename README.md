@@ -65,7 +65,7 @@ Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca
 4. Onay kutusu (birinci oturumda Onam 2 ve 3 işaretlenmiş olmalı).
 5. **Yanıtları üret:** ilk üretimle model seçilir (bkz. bölüm 2), ardından kalan istekler gönderilir (Gemini'de ikişer, diğerlerinde üçer); ekranda geçen süre ve her üretimin durumu görünür. Sağlayıcı yoğunluğu (5xx), dakikalık sınır (429; sağlayıcının önerdiği süre kadar beklenir) veya ağ hatasında üretim artan aralıklarla (5, 12, 25, 40 sn) en çok beş kez denenir; günlük ücretsiz hak veya bakiye bittiğinde yeniden denenmez; çözümlenemeyen veya eksik yanıtta iki kez denenir. Yalnızca başarısız üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
 6. Altı üretim sentetik forma ayrı satırlar olarak gönderilir, ardından öğrenciye profil-temelli 1. üretim gösterilir. **Yeniden üretme veya yanıt seçme yoktur.**
-7. **Değerlendirme formunu aç:** Araç 2 formu, anonim kod önceden doldurulmuş olarak yeni sekmede açılır; öğrenci formu doldururken yanıtlara bakabilir.
+7. **Değerlendirme:** Araç 2 formu, anonim kod önceden doldurulmuş olarak sonuç ekranının içine yerleştirilir. Geniş ekranda yanıtlar solda, form sağda yan yana durur (yanıtlar ayrı kaydırılır); telefonda "Yanıtlar" ve "Değerlendirme formu" sekmeleri arasında geçilir ve form gizlense de girilenler kaybolmaz. Form gömülü görünmezse yeni sekmede açma bağlantısı vardır.
 
 ---
 

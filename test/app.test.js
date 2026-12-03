@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,makeSlots,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,embedUrl,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -356,4 +356,12 @@ test("generation uses the chosen model for every slot", async () => {
   const { callLLM, PROVIDERS } = runtime({ fetch });
   await callLLM("gemini", "p", "AQ.k", undefined, PROVIDERS.gemini.fallback);
   assert.match(seen[0], new RegExp("/models/" + PROVIDERS.gemini.fallback + ":generateContent$"));
+});
+
+test("the evaluation form is embedded next to the answers with the code prefilled", async () => {
+  const { evaluationUrl, embedUrl } = runtime();
+  const u = embedUrl(await evaluationUrl());
+  assert.equal(u, "https://docs.google.com/forms/d/e/1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw/viewform?usp=pp_url&entry.1828899097=A3412&embedded=true");
+  assert.match(html, /id="evalFrame"/);
+  assert.match(html, /id="paneAns"/);
 });
