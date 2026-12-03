@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,chooseModel,modelParams,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -274,4 +274,38 @@ test("each click gets a run id that is written to the optional run-id field", ()
   assert.notEqual(a, b);
   S.runId = a; S.profile = PROFILE; S.slots = makeSlots();
   assert.equal(systemValue("runid", S.slots[0], "gemini"), a);
+});
+
+test("model choice: primary when it answers, the pre-declared fallback when the primary is busy, never a mix", async () => {
+  const mk = (busyModels) => {
+    const calls = [];
+    const fetch = async (url) => { calls.push(url); const busy = busyModels.some(m => url.includes("/models/" + m + ":")); return { status: busy ? 503 : 200, ok: !busy, json: async () => ({}) }; };
+    return { calls, rt: runtime({ fetch }) };
+  };
+  let { calls, rt } = mk([]);
+  let m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.model, rt.PROVIDERS.gemini.model); assert.equal(m.role, "birincil"); assert.equal(calls.length, 1);
+
+  ({ calls, rt } = mk([rt.PROVIDERS.gemini.model]));
+  m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.model, rt.PROVIDERS.gemini.fallback); assert.equal(m.role, "yedek");
+  assert.deepEqual(Array.from(m.log), ["birincil:503", "birincil:503", "yedek:200"]);
+  rt.S.model = m;
+  assert.match(rt.modelParams("gemini"), /model_secimi=yedek \(birincil yoğun\); yoklama=birincil:503,birincil:503,yedek:200/);
+
+  ({ calls, rt } = mk([rt.PROVIDERS.gemini.model, rt.PROVIDERS.gemini.fallback]));
+  m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.role, "birincil"); assert.equal(m.note, "birincil ve yedek yoğun");
+
+  ({ calls, rt } = mk([]));
+  m = await rt.chooseModel("anthropic", "sk-ant-k", undefined, 0);
+  assert.equal(m.model, rt.PROVIDERS.anthropic.model); assert.equal(calls.length, 0, "yedeği olmayan sağlayıcı yoklanmaz");
+});
+
+test("generation uses the chosen model for every slot", async () => {
+  const seen = [];
+  const fetch = async (url) => { seen.push(url); return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }) }; };
+  const { callLLM, PROVIDERS } = runtime({ fetch });
+  await callLLM("gemini", "p", "AQ.k", undefined, PROVIDERS.gemini.fallback);
+  assert.match(seen[0], new RegExp("/models/" + PROVIDERS.gemini.fallback + ":generateContent$"));
 });
