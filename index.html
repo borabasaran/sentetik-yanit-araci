@@ -179,7 +179,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.7";
+const TOOL_VERSION = "11.8";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
@@ -243,25 +243,27 @@ const SENTETIK_FORM_SNAPSHOT = {
 const DEGERLENDIRME_ANON_ENTRY = "1828899097";
 const LIKERT_LABELS = ["1 = Kesinlikle katılmıyorum","2 = Katılmıyorum","3 = Kararsızım","4 = Katılıyorum","5 = Kesinlikle katılıyorum"];
 // Her sağlayıcı için sabit birincil model ve (varsa) önceden tanımlı tek yedek model (Araç 3 v3.1).
-// Yedek yalnızca üretim başında yapılan yoklamada birincil model yoğunsa seçilir; bir öğrencinin
-// altı üretiminin hepsi aynı modelle yapılır ve kullanılan model ile rolü her satıra yazılır.
+// Model seçimi ayrı bir yoklama isteği harcamadan, ilk gerçek üretimle yapılır: birincil yoğunsa veya
+// günlük hakkı dolmuşsa yedeğe geçilir. Bir öğrencinin altı üretiminin hepsi aynı modelle yapılır;
+// kullanılan model ve seçim gerekçesi her satıra yazılır.
+// parallel: aynı anda gönderilen üretim isteği (Gemini ücretsiz katmanı dakikada 5 istekle sınırlı).
 const PROVIDERS = {
-  gemini:    { label:"Google Gemini",      model:"gemini-3.8-flash", fallback:"gemini-3.6-flash", params:"temperature=1.0; thinking_level=low" },
-  openai:    { label:"OpenAI (ChatGPT)",   model:"gpt-6.1-terra",    params:"temperature=varsayılan; reasoning_effort=low" },
-  anthropic: { label:"Anthropic (Claude)", model:"claude-haiku-5-5", params:"temperature=1.0; max_tokens=8000" }
+  gemini:    { label:"Google Gemini",      model:"gemini-3.8-flash", fallback:"gemini-3.5-flash-lite", parallel:2, params:"temperature=1.0; thinking_level=low" },
+  openai:    { label:"OpenAI (ChatGPT)",   model:"gpt-6.1-terra",    parallel:3, params:"temperature=varsayılan; reasoning_effort=low" },
+  anthropic: { label:"Anthropic (Claude)", model:"claude-haiku-5-5", parallel:3, params:"temperature=1.0; max_tokens=8000" }
 };
 const CONDITIONS = [ {key:"profil", label:"Profil-temelli"}, {key:"sifir", label:"Sıfır-bağlam"} ];
 const REPEATS = 3;
 const AUTO_TRIES = 2;            // biçim/içerik hatasında (çözümlenemeyen veya eksik yanıt) deneme sayısı
 const BUSY_TRIES = 5;            // sağlayıcı yoğunluğu (429, 5xx) ve ağ hatalarında deneme sayısı
 const BUSY_WAIT_MS = [5000, 12000, 25000, 40000];   // yoğunlukta denemeler arası bekleme
-const PARALLEL = 3;              // aynı anda gönderilen üretim isteği
+const PARALLEL = 3;              // sağlayıcı için parallel tanımlı değilse aynı anda gönderilen üretim isteği
 const RUN_TIMEOUT_MS = 480000;   // bütün üretim için üst süre (8 dk)
 const SUBMIT_GAP_MS = 300;
 const KEY_CHECK_DELAY_MS = 500;
-const PROBE_TRIES = 2;           // model başına yoklama denemesi
-const PROBE_WAIT_MS = 2500;      // yoklama denemeleri arası bekleme
-const PROBE_TIMEOUT_MS = 25000;  // tek yoklama isteği için üst süre
+const FIRST_TRIES = 2;           // model seçiminde (ilk üretim) model başına deneme
+const FIRST_WAIT_MS = 4000;      // model seçimi denemeleri arası bekleme
+const QUOTA_WAIT_MAX_MS = 65000; // dakikalık sınırda bekleme üst süresi
 
 /* ====== Araç 1 profil seçenekleri ====== */
 const PROFILE_OPTIONS = {
@@ -557,17 +559,38 @@ function buildPrompt(condition, p, form){
 }
 
 /* ====== sağlayıcı çağrıları ====== */
-function llmError(status, apiMsg, provider){
+// 429 ve kota hatalarını türüne ayırır: "day" (günlük ücretsiz hak doldu), "minute" (dakikalık sınır; beklenip yeniden denenir),
+// "credit" (ücretli hesapta bakiye yok). Gemini ayrıntıyı error.details içinde (QuotaFailure, RetryInfo) verir.
+function quotaInfo(status, err, provider){
+  const msg = String(err?.message||""), code = String(err?.code||err?.type||"");
+  if(provider==="openai" && /insufficient_quota/i.test(code+" "+msg)) return { quota:"credit" };
+  if(provider==="anthropic" && /credit balance/i.test(msg)) return { quota:"credit" };
+  if(status!==429) return {};
+  if(provider==="gemini"){
+    const det = Array.isArray(err?.details) ? err.details : [];
+    const ids = det.flatMap(d=>(d.violations||[]).map(v=>String(v.quotaId||"")+" "+String(v.quotaMetric||""))).join(" ");
+    const rd = det.find(d=>/RetryInfo/.test(String(d["@type"]||"")))?.retryDelay;
+    const retryMs = rd ? Math.round(parseFloat(rd)*1000) : 0;
+    if(/PerDay|per_day/i.test(ids)) return { quota:"day" };
+    return { quota:"minute", retryMs };
+  }
+  return { quota:"minute" };
+}
+function llmError(status, apiMsg, provider, info){
   const m = String(apiMsg||"");
   const name = PROVIDERS[provider]?.label || "Sağlayıcı";
+  const q = info?.quota || (/credit balance|insufficient_quota/i.test(m) ? "credit" : "");
   let msg;
-  if(/credit balance|insufficient_quota|billing|exceeded your current quota/i.test(m)) msg = "Anahtarınızın hesabında yeterli kullanım hakkı veya bakiye yok. Bu durumu araştırmacıya bildiriniz.";
+  if(q==="credit") msg = "Anahtarınızın hesabında yeterli kullanım hakkı veya bakiye yok. Bu durumu araştırmacıya bildiriniz.";
+  else if(q==="day") msg = "Bu anahtarın "+name+" için günlük ücretsiz kullanım hakkı dolmuş. Google'ın ücretsiz hakkı her gün Türkiye saatiyle 11.00'de yenilenir; başka bir anahtarınız varsa onu kullanabilirsiniz.";
   else if(status===401 || status===403 || /api key|api_key|apikey|authentication|invalid x-api-key/i.test(m)) msg = "API anahtarı doğrulanamadı. Anahtarı yeniden kopyalayıp yapıştırınız.";
   else if(status===404) msg = name+" modeline şu anda ulaşılamıyor. Bu durumu araştırmacıya bildiriniz.";
   else if(status===429) msg = name+" kullanım sınırına ulaşıldı. Bir iki dakika bekleyip \"yeniden dene\" düğmesine basınız.";
   else if(status>=500 || status===529) msg = name+" şu anda yoğun ya da geçici bir sorun yaşıyor. Biraz bekleyip yeniden deneyiniz.";
   else msg = "Yapay zekâ isteği başarısız oldu. Yeniden deneyiniz; sorun sürerse araştırmacıya bildiriniz.";
   const e = new Error(msg); e.http = status; e.detail = (status?("HTTP "+status+": "):"") + m.slice(0,200);
+  if(q) e.quota = q;
+  if(info?.retryMs) e.retryMs = info.retryMs;
   return e;
 }
 async function readJson(r){ try{ return await r.json(); }catch(_){ return {}; } }
@@ -575,14 +598,16 @@ async function callLLM(provider, prompt, key, signal, model){
   const cfg = PROVIDERS[provider];
   model = model || cfg.model;
   if(provider==="gemini"){
-    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+    const send = thinking => fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
       method:"POST", signal,
       headers:{"Content-Type":"application/json","x-goog-api-key":key},
       body: JSON.stringify({ contents:[{role:"user",parts:[{text:prompt}]}],
-        generationConfig:{temperature:1.0, responseMimeType:"application/json", thinkingConfig:{thinkingLevel:"low"}} })
+        generationConfig: Object.assign({temperature:1.0, responseMimeType:"application/json"}, thinking ? {thinkingConfig:{thinkingLevel:"low"}} : {}) })
     });
-    const j = await readJson(r);
-    if(!r.ok) throw llmError(r.status, j.error?.message, provider);
+    let r = await send(true), j = await readJson(r);
+    // Düşünme düzeyini desteklemeyen bir model (ör. yedek) için ayarsız bir kez daha gönderilir.
+    if(r.status===400 && /thinking/i.test(String(j.error?.message||""))){ r = await send(false); j = await readJson(r); }
+    if(!r.ok) throw llmError(r.status, j.error?.message, provider, quotaInfo(r.status, j.error, provider));
     const text = (j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
     return { text, model: j.modelVersion || model, stop: j.candidates?.[0]?.finishReason || "" };
   }
@@ -594,7 +619,7 @@ async function callLLM(provider, prompt, key, signal, model){
         response_format:{type:"json_object"}, reasoning_effort:"low" })
     });
     const j = await readJson(r);
-    if(!r.ok) throw llmError(r.status, (j.error?.code||"")+" "+(j.error?.message||""), provider);
+    if(!r.ok) throw llmError(r.status, (j.error?.code||"")+" "+(j.error?.message||""), provider, quotaInfo(r.status, j.error, provider));
     return { text: j.choices?.[0]?.message?.content || "", model: j.model || model, stop: j.choices?.[0]?.finish_reason || "" };
   }
   if(provider==="anthropic"){
@@ -604,65 +629,40 @@ async function callLLM(provider, prompt, key, signal, model){
       body: JSON.stringify({ model, max_tokens:8000, temperature:1.0, messages:[{role:"user",content:prompt}] })
     });
     const j = await readJson(r);
-    if(!r.ok) throw llmError(r.status, j.error?.message, provider);
+    if(!r.ok) throw llmError(r.status, j.error?.message, provider, quotaInfo(r.status, j.error, provider));
     const text = (j.content||[]).filter(c=>c.type==="text").map(c=>c.text||"").join("");
     return { text, model: j.model || model, stop: j.stop_reason || "" };
   }
   throw new Error("Bilinmeyen sağlayıcı");
 }
-// Yoğunluk yoklaması: modele üretimden önce çok kısa bir istek gönderir; HTTP durum kodunu döndürür (0 = ağ hatası/zaman aşımı).
-async function probeModel(provider, key, model, signal){
-  const ctrl = new AbortController();
-  const onAbort = ()=>ctrl.abort();
-  signal?.addEventListener("abort", onAbort, {once:true});
-  const t = setTimeout(()=>ctrl.abort(), PROBE_TIMEOUT_MS);
-  try{
-    let r;
-    if(provider==="gemini"){
-      r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-        method:"POST", signal:ctrl.signal, headers:{"Content-Type":"application/json","x-goog-api-key":key},
-        body: JSON.stringify({ contents:[{role:"user",parts:[{text:"Yalnızca OK yaz."}]}], generationConfig:{maxOutputTokens:32, thinkingConfig:{thinkingLevel:"low"}} })
-      });
-    } else if(provider==="openai"){
-      r = await fetch("https://api.openai.com/v1/chat/completions",{
-        method:"POST", signal:ctrl.signal, headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-        body: JSON.stringify({ model, messages:[{role:"user",content:"Yalnızca OK yaz."}], max_completion_tokens:64, reasoning_effort:"low" })
-      });
-    } else {
-      r = await fetch("https://api.anthropic.com/v1/messages",{
-        method:"POST", signal:ctrl.signal, headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-        body: JSON.stringify({ model, max_tokens:16, messages:[{role:"user",content:"Yalnızca OK yaz."}] })
-      });
-    }
-    return r.status;
-  }catch(_){
-    if(signal?.aborted) throw new DOMException("İşlem iptal edildi","AbortError");
-    return 0;
-  }finally{
-    clearTimeout(t); signal?.removeEventListener("abort", onAbort);
-  }
-}
-function busyStatus(st){ return st===0 || st===408 || st===429 || st>=500; }
-// Öğrencinin bu tıklamadaki altı üretimi için modeli seçer: birincil yanıt veriyorsa birincil,
-// birincil yoğunsa ve yedek yanıt veriyorsa yedek; ikisi de yoğunsa birincil (üretim kendi yeniden deneme kuralıyla sürer).
-async function chooseModel(provider, key, signal, wait = PROBE_WAIT_MS){
-  const cfg = PROVIDERS[provider];
-  const log = [];
-  if(!cfg.fallback) return { model:cfg.model, role:"birincil", log };
-  for(const [model, role] of [[cfg.model,"birincil"],[cfg.fallback,"yedek"]]){
-    for(let t=1; t<=PROBE_TRIES; t++){
-      const st = await probeModel(provider, key, model, signal);
-      log.push(role+":"+st);
-      if(st===200) return { model, role, log };
-      if(!busyStatus(st)) break;
-      if(t<PROBE_TRIES) await sleepAbortable(wait, signal);
+// Hata, modeli değiştirmeyi gerektirir mi? Yoğunluk, dakikalık/günlük sınır, ağ hatası ve modele erişilememesi evet;
+// biçim/içerik hatası ve anahtar hatası hayır (model yanıt veriyor ya da sorun anahtarda).
+function switchWorthy(e){ return e.quota==="day" || e.http===404 || (isTransient(e) && e.quota!=="credit"); }
+function attemptCode(e){ return !e ? "200" : e.quota==="day" ? "429-gunluk" : e.quota==="minute" ? "429-dakika" : String(e.http || "ag"); }
+// Model seçimi ilk gerçek üretimle yapılır (ayrı yoklama isteği kota harcamaz). Birincil yanıt verirse birincil;
+// yoğunsa veya günlük hakkı dolmuşsa yedek; ikisi de yanıt vermezse günlük hakkı bitmemiş ilk model seçilir.
+async function decideModel(provider, key, signal, wait = FIRST_WAIT_MS){
+  const cfg = PROVIDERS[provider], slot = S.slots[0], log = [];
+  const cands = [[cfg.model,"birincil"]].concat(cfg.fallback ? [[cfg.fallback,"yedek"]] : []);
+  if(cands.length===1){ S.model = { model:cfg.model, role:"birincil", log }; return S.model; }
+  const exhausted = new Set();
+  for(const [model, role] of cands){
+    S.model = { model, role, log };
+    for(let t=1; t<=FIRST_TRIES; t++){
+      const e = await attemptOnce(slot, provider, key, signal);
+      log.push(role+":"+attemptCode(e));
+      if(!e || !switchWorthy(e)) return S.model;
+      if(e.quota==="day" || e.http===404){ exhausted.add(model); break; }
+      if(t<FIRST_TRIES) await sleepAbortable(busyWait(e, t, wait), signal);
     }
   }
-  return { model:cfg.model, role:"birincil", log, note:"birincil ve yedek yoğun" };
+  const pick = cands.find(([m])=>!exhausted.has(m)) || cands[0];
+  S.model = { model:pick[0], role:pick[1], log, note:"birincil ve yedek yanıt vermedi" };
+  return S.model;
 }
 function modelParams(provider){
   const m = S.model;
-  return PROVIDERS[provider].params + "; model_secimi=" + (m ? m.role + (m.role==="yedek" ? " (birincil yoğun)" : "") : "birincil") + (m && m.log && m.log.length ? "; yoklama=" + m.log.join(",") : "");
+  return PROVIDERS[provider].params + "; model_secimi=" + (m ? m.role + (m.role==="yedek" ? " (birincil yanıt vermedi)" : "") : "birincil") + (m && m.log && m.log.length ? "; yoklama=" + m.log.join(",") : "");
 }
 function extractJSON(text){
   let t = String(text||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
@@ -697,43 +697,56 @@ function makeSlots(){
   return slots;
 }
 function shownSlot(){ return S.slots.find(s=>s.condition==="profil" && s.repeat===1); }
+// Bir üretim yuvası için tek istek: başarılıysa null, değilse hatayı döndürür (yuvaya işlenir).
+async function attemptOnce(slot, provider, key, signal){
+  if(signal?.aborted) throw new DOMException("İşlem iptal edildi","AbortError");
+  slot.tries++;
+  slot.state = slot.tries>1 ? "yeniden deneniyor ("+slot.tries+". deneme)" : "üretiliyor…";
+  renderProgress();
+  try{
+    const res = await callLLM(provider, buildPrompt(slot.condition, S.profile, S.form), key, signal, S.model?.model);
+    const parsed = extractJSON(res.text);
+    const {out, missing} = validateGenerated(parsed, S.form);
+    if(missing.length) throw new Error("Eksik maddeler: "+missing.slice(0,5).join(", ")+(missing.length>5?" …":""));
+    slot.ok = true; slot.state = "✓ tamamlandı"; slot.answers = out; slot.raw = res.text; slot.model = res.model; slot.time = new Date().toISOString();
+    return null;
+  }catch(e){
+    if(signal?.aborted) throw e;
+    slot.errors.push({try:slot.tries, at:new Date().toISOString(), model:S.model?.model, error:e.message+(e.detail?" | "+e.detail:"")});
+    slot.lastError = e;
+    return e;
+  }finally{ renderProgress(); }
+}
+// Kalıcı hata: anahtar geçersiz, modele erişim yok, günlük hak veya bakiye bitti; yeniden denemek sonuç vermez.
+function isFatal(e){ return e.http===401 || e.http===403 || e.http===404 || e.quota==="day" || e.quota==="credit"; }
+function busyWait(e, n, base){
+  const step = base!==undefined ? base : BUSY_WAIT_MS[Math.min(n-1, BUSY_WAIT_MS.length-1)];
+  return Math.min(Math.max(step, e.retryMs||0), QUOTA_WAIT_MAX_MS) + Math.floor(Math.random()*2000);
+}
 async function runSlot(slot, provider, key, signal){
-  const prompt = buildPrompt(slot.condition, S.profile, S.form);
   let contentFails = 0, busyFails = 0;
   while(!slot.ok){
-    if(signal.aborted) throw new DOMException("İşlem iptal edildi","AbortError");
-    slot.tries++;
-    slot.state = slot.tries>1 ? "yeniden deneniyor ("+slot.tries+". deneme)" : "üretiliyor…";
-    renderProgress();
-    try{
-      const res = await callLLM(provider, prompt, key, signal, S.model?.model);
-      const parsed = extractJSON(res.text);
-      const {out, missing} = validateGenerated(parsed, S.form);
-      if(missing.length) throw new Error("Eksik maddeler: "+missing.slice(0,5).join(", ")+(missing.length>5?" …":""));
-      slot.ok = true; slot.state = "✓ tamamlandı"; slot.answers = out; slot.raw = res.text; slot.model = res.model; slot.time = new Date().toISOString();
-    }catch(e){
-      if(signal.aborted) throw e;
-      slot.errors.push({try:slot.tries, at:new Date().toISOString(), error:e.message+(e.detail?" | "+e.detail:"")});
-      slot.lastError = e;
-      if(e.http===401 || e.http===403 || e.http===404 || /bakiye|kullanım hakkı/.test(e.message)) break;
-      if(isTransient(e)){
-        if(++busyFails >= BUSY_TRIES) break;
-        const w = BUSY_WAIT_MS[Math.min(busyFails-1, BUSY_WAIT_MS.length-1)] + Math.floor(Math.random()*2000);
-        slot.state = "sağlayıcı yoğun, " + Math.round(w/1000) + " sn sonra yeniden denenecek";
-        renderProgress();
-        await sleepAbortable(w, signal);
-      } else {
-        if(++contentFails >= AUTO_TRIES) break;
-        await sleepAbortable(1500, signal);
-      }
+    const e = await attemptOnce(slot, provider, key, signal);
+    if(!e) break;
+    if(isFatal(e)) break;
+    if(isTransient(e)){
+      if(++busyFails >= BUSY_TRIES) break;
+      const w = busyWait(e, busyFails);
+      slot.state = (e.quota==="minute" ? "dakikalık sınır, " : "sağlayıcı yoğun, ") + Math.round(w/1000) + " sn sonra yeniden denenecek";
+      renderProgress();
+      await sleepAbortable(w, signal);
+    } else {
+      if(++contentFails >= AUTO_TRIES) break;
+      await sleepAbortable(1500, signal);
     }
   }
   if(!slot.ok) slot.state = "tamamlanamadı";
   renderProgress();
   return slot;
 }
-// Geçici hata mı (yoğunluk, kota sınırı, ağ)? Biçim/içerik hataları geçici sayılmaz.
+// Geçici hata mı (yoğunluk, dakikalık sınır, ağ)? Biçim/içerik hataları ve kalıcı kota hataları geçici sayılmaz.
 function isTransient(e){
+  if(e.quota==="day" || e.quota==="credit") return false;
   if(e.http) return e.http===408 || e.http===429 || e.http>=500;
   return !/çözümlenemedi|Eksik maddeler/.test(e.message||"");
 }
@@ -756,7 +769,7 @@ function renderProgress(){
   const box = typeof document!=="undefined" && $("progress"); if(!box || !PROG.start) return;
   const sec = Math.round((Date.now()-PROG.start)/1000);
   let h = "<div><strong>" + esc(PROG.stage) + "</strong> · geçen süre: " + sec + " sn</div>";
-  if(S.model) h += '<div class="hint">Model: ' + esc(S.model.model) + (S.model.role==="yedek" ? " (yedek model; birincil model şu anda yoğun)" : "") + '</div>';
+  if(S.model) h += '<div class="hint">Model: ' + esc(S.model.model) + (S.model.role==="yedek" ? " (yedek model; birincil model şu anda yanıt vermiyor)" : "") + '</div>';
   h += '<div class="hint">Bu işlem genellikle 1-3 dakika sürer. Lütfen sayfayı kapatmayınız ve ekranı kilitlemeyiniz.</div>';
   if(S.slots.length) h += '<ul class="prog">' + S.slots.map(s=>"<li><span>"+esc(s.conditionLabel+" "+s.repeat)+"</span><span>"+esc(s.state)+"</span></li>").join("") + "</ul>";
   box.innerHTML = h; box.hidden = false;
@@ -850,15 +863,19 @@ async function generateAll(retryOnly){
     }
     if(!retryOnly || !S.slots.length || !S.slots.some(s=>s.ok)){
       S.slots = makeSlots(); S.provider = provider; S.runId = newRunId(); S.model = null;
-      if(PROVIDERS[provider].fallback){ setB("Model yoğunluğu yoklanıyor…"); startProgress("Model yoğunluğu yoklanıyor"); }
-      S.model = await chooseModel(provider, key, controller.signal);
+      if(PROVIDERS[provider].fallback){
+        setB("İlk yanıt üretiliyor, model seçiliyor…"); startProgress("İlk yanıt üretiliyor ve model seçiliyor");
+        S.model = { model:PROVIDERS[provider].model, role:"birincil", log:[] };
+        S.slots.slice(1).forEach(s=>{ s.state = "sırada"; });
+      }
+      await decideModel(provider, key, controller.signal);
     }
     const todo = S.slots.filter(s=>!s.ok);
     let done = S.slots.length - todo.length;
     setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length);
     startProgress("Yapay zekâ yanıtları üretiliyor");
     todo.forEach(s=>{ s.state = "sırada"; });
-    await runPool(todo, PARALLEL, s=> runSlot(s, provider, key, controller.signal).then(()=>{ done += s.ok?1:0; setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length); }));
+    await runPool(todo, PROVIDERS[provider].parallel || PARALLEL, s=> runSlot(s, provider, key, controller.signal).then(()=>{ done += s.ok?1:0; setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length); }));
     const failed = S.slots.filter(s=>!s.ok);
     if(failed.length){
       const e = failed[0].lastError || new Error("Bazı üretimler tamamlanamadı.");
