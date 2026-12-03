@@ -142,6 +142,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
   </div>
   <div class="hint">Gemini'de mevcut anahtarınız sayfada görünür. ChatGPT ve Claude ise anahtarı yalnızca oluşturulduğu anda gösterir; anahtarınızı kaydetmediyseniz kendi hesabınızda yeni bir anahtar oluşturabilirsiniz.</div>
   <label for="akey">Anahtarınız</label>
+  <div class="hint" style="margin:-2px 0 8px">Yalnızca <strong>bir</strong> anahtar yapıştırınız. Birden fazla anahtarınız varsa birini seçiniz; anahtarı başında veya sonunda başka bir yazı olmadan kopyalayınız.</div>
   <div class="row">
     <input type="password" id="akey" autocomplete="off" placeholder="Anahtarınızı yapıştırınız" oninput="checkKey()">
     <button type="button" class="mini" id="btnPasteKey" onclick="pasteInto('akey')">Yapıştır</button>
@@ -231,7 +232,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "12.0";
+const TOOL_VERSION = "12.1";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
@@ -367,12 +368,31 @@ function detectProvider(key){
   if(/^sk-[0-9A-Za-z_\-]{10,}$/.test(key)) return "openai";
   return null;
 }
+// Yapıştırılan metindeki anahtar(lar)ı bulur: çevresindeki yazıyı ayıklar, art arda yapıştırılmış anahtarları ayırır.
+const KEY_PATTERN = /AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_\-.]{20,}|sk-ant-[0-9A-Za-z_\-]{10,}|sk-[0-9A-Za-z_\-]{10,}/g;
+const KEY_SPLIT = /(?=AIza[0-9A-Za-z_\-]{20})|(?=sk-(?:proj|ant|svcacct|admin)-)/;
+function extractKeys(raw){
+  const t = String(raw||"").replace(/[​-‍﻿]/g,"");
+  const out = [];
+  for(const m of t.match(KEY_PATTERN) || []) for(const k of m.split(KEY_SPLIT)) if(k && detectProvider(k) && !out.includes(k)) out.push(k);
+  return out;
+}
+// Kutudaki anahtar: tek anahtar bulunduysa o, birden fazlaysa multi, hiç yoksa temizlenmiş metin.
+function readKey(){
+  const raw = $("akey").value, keys = extractKeys(raw);
+  if(keys.length > 1) return { key:"", multi:true };
+  return { key: keys[0] || cleanKey(raw), multi:false };
+}
+const MULTI_KEY_MSG = "Birden fazla anahtar yapıştırdınız. Kutuyu temizleyip yalnızca bir anahtar yapıştırınız.";
 function checkKey(){
-  const key = cleanKey($("akey").value);
   const box = $("keyInfo");
-  if(!key){ box.hidden=true; return; }
-  const p = detectProvider(key);
+  const rk = readKey();
   clearTimeout(KEYCHK.timer); KEYCHK.ctrl?.abort();
+  if(rk.multi){ box.className="note err"; box.textContent=MULTI_KEY_MSG; box.hidden=false; return; }
+  const key = rk.key;
+  if(!key){ box.hidden=true; return; }
+  if($("akey").value!==key) $("akey").value = key;
+  const p = detectProvider(key);
   if(p){
     box.className="note ok"; box.textContent="✓ "+PROVIDERS[p].label+" anahtarı algılandı · doğrulanıyor…";
     KEYCHK.timer = setTimeout(()=>verifyKey(key, p), KEY_CHECK_DELAY_MS);
@@ -392,7 +412,7 @@ function keyRejected(status){ return status===400 || status===401 || status===40
 function keyCheckMessage(status, provider){
   const name = PROVIDERS[provider].label;
   if(status===200) return { cls:"ok", text:"✓ "+name+" anahtarınız geçerli ve modele erişiyor." };
-  if(keyRejected(status)) return { cls:"err", text:"Bu anahtar "+name+" tarafından kabul edilmedi. Anahtarı yeniden kopyalayıp yapıştırınız; sorun sürerse araştırmacıya bildiriniz." };
+  if(keyRejected(status)) return { cls:"err", text:"Bu anahtar "+name+" tarafından kabul edilmedi. Anahtarı eksiksiz ve tek başına yeniden kopyalayıp yapıştırınız; sorun sürerse araştırmacıya bildiriniz." };
   if(status===404) return { cls:"warn", text:"✓ "+name+" anahtarı algılandı; ancak modele erişim doğrulanamadı. Üretimde sorun çıkarsa araştırmacıya bildiriniz." };
   return { cls:"ok", text:"✓ "+name+" anahtarı algılandı. Şu anda doğrulanamadı; devam edebilirsiniz." };
 }
@@ -405,7 +425,7 @@ async function verifyKey(key, provider){
     const r = await fetch(rq.url, { headers:rq.headers, signal:ctrl.signal, cache:"no-store" });
     status = r.status;
   }catch(_){ if(ctrl.signal.aborted) return; }
-  if(cleanKey($("akey").value)!==key) return;
+  if(readKey().key!==key) return;
   S.keyChecked = { key, status };
   const m = keyCheckMessage(status, provider), box = $("keyInfo");
   box.className = "note " + m.cls; box.textContent = m.text; box.hidden = false;
@@ -901,7 +921,9 @@ async function generateAll(retryOnly){
   if(!SENTETIK_FORM_URL || !DEGERLENDIRME_FORM_URL){ showErr("Araç henüz yapılandırılmadı. Lütfen araştırmacıya bildiriniz."); return; }
   const code = normalizeCode($("anon").value);
   if(!validCode(code)){ showErr("Anonim kodunuzu birinci oturumdaki biçimde yazınız (ör. A3412)."); return; }
-  const key = cleanKey($("akey").value);
+  const rk = readKey();
+  if(rk.multi){ showErr(MULTI_KEY_MSG); return; }
+  const key = rk.key;
   const provider = detectProvider(key);
   if(!provider){ showErr("API anahtarı tanınamadı. Gemini, OpenAI veya Claude anahtarınızı yapıştırınız."); return; }
   if(!retryOnly){
@@ -1207,7 +1229,7 @@ async function pasteInto(id){
   try{
     const t = await navigator.clipboard.readText();
     if(!t) throw new Error("boş");
-    el.value = id==="akey" ? cleanKey(t) : t.trim();
+    el.value = t.trim();
     if(id==="akey") checkKey(); else { updateA10Count(); saveDraft(); }
   }catch(_){
     el.focus();
