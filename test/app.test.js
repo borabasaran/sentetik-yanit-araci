@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,buildEvalSubmission,emptyEvalItems,EVAL_FORM,DEGERLENDIRME_ANON_ENTRY,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,buildEvalSubmission,emptyEvalItems,extractKeys,EVAL_FORM,DEGERLENDIRME_ANON_ENTRY,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -385,4 +385,20 @@ test("evaluation answers map to the form's labels; empty items are reported, not
   assert.deepEqual(byEntry(entry("G2")), [], "boş madde gönderilmez");
   assert.deepEqual(byEntry(entry("G9")), ["Örnekler bana ait değildi."]);
   assert.deepEqual(f.find(([k]) => k === "pageHistory"), ["pageHistory", "0"]);
+});
+
+test("a pasted key is extracted from surrounding text; several keys are detected", () => {
+  const { extractKeys } = runtime();
+  const g1 = "AIzaSyA1234567890abcdefghijklmnopqrstu", g2 = "AIzaSyB0987654321zyxwvutsrqponmlkjihg";
+  const o1 = "sk-proj-abcdefghijklmnopqrstuvwxyz0123456789", o2 = "sk-proj-zyxwvutsrqponmlkjihgfedcba9876543210";
+  assert.deepEqual(Array.from(extractKeys(g1)), [g1]);
+  assert.deepEqual(Array.from(extractKeys("Default Gemini API Key: " + g1 + " \n")), [g1], "etiket ayıklanır");
+  assert.deepEqual(Array.from(extractKeys(g1 + "\n" + g2)), [g1, g2], "alt alta iki anahtar");
+  assert.deepEqual(Array.from(extractKeys(g1 + g2)), [g1, g2], "art arda iki kez yapıştırma");
+  assert.deepEqual(Array.from(extractKeys(g1 + " " + g1)), [g1], "aynı anahtar iki kez tek sayılır");
+  assert.deepEqual(Array.from(extractKeys(o1 + o2)), [o1, o2]);
+  assert.deepEqual(Array.from(extractKeys("sk-ant-api03-abcdefghijklmnop")), ["sk-ant-api03-abcdefghijklmnop"]);
+  assert.deepEqual(Array.from(extractKeys("AQ.Ab8RN6abcdefghijklmnopqrstuvwxyz0123")), ["AQ.Ab8RN6abcdefghijklmnopqrstuvwxyz0123"]);
+  assert.deepEqual(Array.from(extractKeys("merhaba")), []);
+  assert.match(html, /Yalnızca <strong>bir<\/strong> anahtar yapıştırınız/);
 });

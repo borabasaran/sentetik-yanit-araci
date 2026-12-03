@@ -2,7 +2,7 @@
 
 Tek sayfalık (`index.html`) statik web uygulaması. Araştırmanın 2. oturumunda öğrenci, halihazırda sahip olduğu kişisel API anahtarını (Google Gemini, OpenAI veya Anthropic) ve profil bilgilerini girer. Araç, Araç 3 v3 protokolüne göre her öğrenci için **altı üretim** yapar (profil-temelli ve sıfır-bağlam koşullarında üçer tekrar), hepsini sentetik yanıt formuna kaydeder ve öğrenciye yalnızca **profil-temelli koşulun 1. üretimini** gösterir. Ardından öğrenci değerlendirme formuna (Araç 2) yönlendirilir.
 
-Sayfa: `https://borabasaran.github.io/sentetik-yanit-araci/`
+Sayfa: `https://sentetik.bbasaran.net/` (eski adres `https://borabasaran.github.io/sentetik-yanit-araci/` buraya yönlenir)
 
 Görünür her değişiklikte sürüm üç yerde birlikte artırılır: `index.html` içindeki `TOOL_VERSION`, `imza.js` içindeki `SURUM` ve `package.json`. Testler bu üçünün uyumunu denetler.
 
