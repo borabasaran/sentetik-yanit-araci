@@ -170,7 +170,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.2";
+const TOOL_VERSION = "11.3";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
@@ -214,6 +214,7 @@ function $(id){ return document.getElementById(id); }
 function cleanKey(raw){ return String(raw||"").replace(/[\s"'​-‍﻿]/g,""); }
 function detectProvider(key){
   if(/^AIza[0-9A-Za-z_\-]{20,}$/.test(key)) return "gemini";
+  if(/^AQ\.[0-9A-Za-z_\-.]{20,}$/.test(key)) return "gemini";   // Google AI Studio'nun yeni (Mayıs 2026 sonrası) anahtar biçimi
   if(/^sk-ant-[0-9A-Za-z_\-]{10,}$/.test(key)) return "anthropic";
   if(/^sk-[0-9A-Za-z_\-]{10,}$/.test(key)) return "openai";
   return null;
@@ -224,7 +225,7 @@ function checkKey(){
   if(!key){ box.hidden=true; return; }
   const p = detectProvider(key);
   if(p){ box.className="note ok"; box.textContent="✓ "+PROVIDERS[p].label+" anahtarı algılandı"; }
-  else { box.className="note warn"; box.textContent="Anahtar tanınamadı. Gemini anahtarları \"AIza\", OpenAI anahtarları \"sk-\", Claude anahtarları \"sk-ant-\" ile başlar."; }
+  else { box.className="note warn"; box.textContent="Anahtar tanınamadı. Gemini anahtarları \"AQ.\" veya \"AIza\", OpenAI anahtarları \"sk-\", Claude anahtarları \"sk-ant-\" ile başlar."; }
   box.hidden=false;
 }
 function normalizeCode(raw){ return String(raw||"").trim().toLocaleUpperCase("tr"); }

@@ -39,6 +39,7 @@ const PROFILE = { a1: "1. sınıf", a4: "Hemen her gün", a5: "Gemini", a6: ["Ç
 test("detects the provider from the key shape", () => {
   const { detectProvider } = runtime();
   assert.equal(detectProvider("AIza1234567890123456789012345"), "gemini");
+  assert.equal(detectProvider("AQ.Ab8RN6abcdefghijklmnopqrstuvwxyz0123"), "gemini");
   assert.equal(detectProvider("sk-ant-api03-abcdefghijklmnop"), "anthropic");
   assert.equal(detectProvider("sk-proj-abcdefghijklmnop"), "openai");
   assert.equal(detectProvider("merhaba"), null);
