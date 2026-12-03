@@ -43,15 +43,17 @@ Betik formu bu yapıyla kurar; elle değiştirilmemelidir.
 
 ---
 
-## 2. Modeller (sağlayıcı başına tek ve sabit)
+## 2. Modeller (sağlayıcı başına sabit birincil model, önceden tanımlı yedek)
 
-| Sağlayıcı | Model | Parametreler |
-|---|---|---|
-| Google Gemini | `gemini-3.8-flash` | temperature 1.0, thinking level low |
-| OpenAI | `gpt-6.1-terra` | temperature varsayılan, reasoning effort low |
-| Anthropic | `claude-haiku-5-5` | temperature 1.0, max tokens 8000 |
+| Sağlayıcı | Birincil model | Yedek model | Parametreler |
+|---|---|---|---|
+| Google Gemini | `gemini-3.8-flash` | `gemini-3.6-flash` | temperature 1.0, thinking level low |
+| OpenAI | `gpt-6.1-terra` | yok | temperature varsayılan, reasoning effort low |
+| Anthropic | `claude-haiku-5-5` | yok | temperature 1.0, max tokens 8000 |
 
-Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca değiştirilmez. Yedek modele geçiş yoktur. Anahtarın türü önekinden tanınır: `AQ.…` veya `AIza…` Gemini, `sk-ant-…` Anthropic, diğer `sk-…` OpenAI.
+Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca değiştirilmez.
+
+**Yedek model kuralı (Araç 3 v3.1):** Yedek tanımlı sağlayıcıda araç, "Yanıtları üret"e basıldığında üretimden önce birincil modele çok kısa bir yoklama isteği gönderir (en çok iki deneme). Birincil yanıt verirse altı üretimin hepsi birincille yapılır. Birincil yoğunsa (429, 5xx, zaman aşımı) ve yedek yanıt veriyorsa altı üretimin hepsi yedekle yapılır. İkisi de yoğunsa birincille devam edilir ve üretim kendi yeniden deneme kuralını uygular. Bir öğrencinin altı satırında modeller hiçbir zaman karışmaz. Kullanılan modelin tam adı `Model` sütununa, seçim gerekçesi ve yoklama sonuçları `Parametreler` sütununa yazılır (ör. `model_secimi=yedek (birincil yoğun); yoklama=birincil:503,birincil:503,yedek:200`). Analizde model değişkeni kontrol edilebilir veya yalnızca birincil modelle üretilen satırlarla duyarlılık analizi yapılabilir. Anahtarın türü önekinden tanınır: `AQ.…` veya `AIza…` Gemini, `sk-ant-…` Anthropic, diğer `sk-…` OpenAI.
 
 ---
 
@@ -61,7 +63,7 @@ Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca
 2. API anahtarı. Araç sağlayıcıyı önekinden tanır ve üretim yapmadan, ücret doğurmayan bir model bilgisi sorgusuyla anahtarın geçerliliğini ve modele erişimi sınar. Sağlayıcının reddettiği anahtarla üretim başlatılmaz. Anahtar saklanmaz, yalnızca tarayıcıdan sağlayıcıya gider.
 3. Profil: A1, A4-A9 (Araç 1 seçenekleriyle), D bölümü için ders adı, A10 tanıtım metni (en az 80 karakter; metnin üstünde karakter ve cümle sayacı var) ve metnin kaynağı.
 4. Onay kutusu (birinci oturumda Onam 2 ve 3 işaretlenmiş olmalı).
-5. **Yanıtları üret:** altı istek üçer üçer gönderilir; ekranda geçen süre ve her üretimin durumu görünür. Sağlayıcı yoğunluğu (429, 5xx) veya ağ hatasında üretim artan aralıklarla (5, 12, 25, 40 sn) en çok beş kez denenir; çözümlenemeyen veya eksik yanıtta iki kez denenir. Yalnızca başarısız üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
+5. **Yanıtları üret:** önce model yoklaması yapılır (bkz. bölüm 2), ardından altı istek üçer üçer gönderilir; ekranda geçen süre ve her üretimin durumu görünür. Sağlayıcı yoğunluğu (429, 5xx) veya ağ hatasında üretim artan aralıklarla (5, 12, 25, 40 sn) en çok beş kez denenir; çözümlenemeyen veya eksik yanıtta iki kez denenir. Yalnızca başarısız üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
 6. Altı üretim sentetik forma ayrı satırlar olarak gönderilir, ardından öğrenciye profil-temelli 1. üretim gösterilir. **Yeniden üretme veya yanıt seçme yoktur.**
 7. **Değerlendirme formunu aç:** Araç 2 formu, anonim kod önceden doldurulmuş olarak yeni sekmede açılır; öğrenci formu doldururken yanıtlara bakabilir.
 
