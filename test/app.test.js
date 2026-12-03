@@ -402,3 +402,17 @@ test("a pasted key is extracted from surrounding text; several keys are detected
   assert.deepEqual(Array.from(extractKeys("merhaba")), []);
   assert.match(html, /Yalnızca <strong>bir<\/strong> anahtar yapıştırınız/);
 });
+
+test("OpenAI's new no-credit code stops at once with a clear message instead of retrying", () => {
+  const { quotaInfo, llmError, isFatal, isTransient } = runtime();
+  const err = { code: "credit_balance_exhausted", message: "You have no credits remaining. Add credits to continue using the API." };
+  const e = llmError(429, err.code + " " + err.message, "openai", quotaInfo(429, err, "openai"));
+  assert.equal(e.quota, "credit");
+  assert.equal(isFatal(e), true);
+  assert.equal(isTransient(e), false);
+  assert.match(e.message, /bakiye yok/);
+  assert.match(e.message, /Gemini/);
+  const old = { code: "insufficient_quota", message: "You exceeded your current quota" };
+  assert.equal(quotaInfo(429, old, "openai").quota, "credit");
+  assert.equal(quotaInfo(429, { code: "rate_limit_exceeded", message: "Rate limit reached" }, "openai").quota, "minute");
+});
