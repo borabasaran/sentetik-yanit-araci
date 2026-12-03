@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,chooseModel,modelParams,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,makeSlots,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -276,30 +276,78 @@ test("each click gets a run id that is written to the optional run-id field", ()
   assert.equal(systemValue("runid", S.slots[0], "gemini"), a);
 });
 
-test("model choice: primary when it answers, the pre-declared fallback when the primary is busy, never a mix", async () => {
-  const mk = (busyModels) => {
-    const calls = [];
-    const fetch = async (url) => { calls.push(url); const busy = busyModels.some(m => url.includes("/models/" + m + ":")); return { status: busy ? 503 : 200, ok: !busy, json: async () => ({}) }; };
-    return { calls, rt: runtime({ fetch }) };
+// Sahte Gemini sunucusu: busy listesindeki modeller 503, dayOut listesindekiler günlük kota 429 döner; diğerleri tam yanıt üretir.
+function geminiMock(rt, { busy = [], dayOut = [] } = {}) {
+  const calls = [];
+  const form = rt.loadSnapshotForm();
+  const answers = {}; for (const q of rt.surveyItems(form)) answers[q.code] = q.section === "F" ? "Kısa bir yanıt." : 3;
+  rt.context.fetch = async (url) => {
+    const model = url.split("/models/")[1].split(":")[0];
+    calls.push(model);
+    if (busy.includes(model)) return { ok: false, status: 503, json: async () => ({ error: { message: "high demand" } }) };
+    if (dayOut.includes(model)) return { ok: false, status: 429, json: async () => ({ error: { message: "You exceeded your current quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } }) };
+    return { ok: true, status: 200, json: async () => ({ modelVersion: model + "-001", candidates: [{ content: { parts: [{ text: JSON.stringify(answers) }] } }] }) };
   };
-  let { calls, rt } = mk([]);
-  let m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
-  assert.equal(m.model, rt.PROVIDERS.gemini.model); assert.equal(m.role, "birincil"); assert.equal(calls.length, 1);
+  rt.S.form = form; rt.S.profile = PROFILE; rt.S.slots = rt.makeSlots();
+  return calls;
+}
 
-  ({ calls, rt } = mk([rt.PROVIDERS.gemini.model]));
-  m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
+test("model choice uses the first real generation: no extra probe requests when the primary answers", async () => {
+  const rt = runtime();
+  const calls = geminiMock(rt);
+  const m = await rt.decideModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.model, rt.PROVIDERS.gemini.model); assert.equal(m.role, "birincil");
+  assert.deepEqual(calls, [rt.PROVIDERS.gemini.model], "tek istek: ilk üretimin kendisi");
+  assert.equal(rt.S.slots[0].ok, true);
+});
+
+test("busy primary: switches to the pre-declared fallback; the first slot is completed with the fallback", async () => {
+  const rt = runtime();
+  geminiMock(rt, { busy: [rt.PROVIDERS.gemini.model] });
+  const m = await rt.decideModel("gemini", "AQ.k", undefined, 0);
   assert.equal(m.model, rt.PROVIDERS.gemini.fallback); assert.equal(m.role, "yedek");
   assert.deepEqual(Array.from(m.log), ["birincil:503", "birincil:503", "yedek:200"]);
-  rt.S.model = m;
-  assert.match(rt.modelParams("gemini"), /model_secimi=yedek \(birincil yoğun\); yoklama=birincil:503,birincil:503,yedek:200/);
+  assert.equal(rt.S.slots[0].ok, true);
+  assert.equal(rt.S.slots[0].model, rt.PROVIDERS.gemini.fallback + "-001");
+  assert.match(rt.modelParams("gemini"), /model_secimi=yedek \(birincil yanıt vermedi\); yoklama=birincil:503,birincil:503,yedek:200/);
+});
 
-  ({ calls, rt } = mk([rt.PROVIDERS.gemini.model, rt.PROVIDERS.gemini.fallback]));
-  m = await rt.chooseModel("gemini", "AQ.k", undefined, 0);
-  assert.equal(m.role, "birincil"); assert.equal(m.note, "birincil ve yedek yoğun");
+test("daily free-tier quota on the primary: switches immediately, without a second wasted request", async () => {
+  const rt = runtime();
+  const calls = geminiMock(rt, { dayOut: [rt.PROVIDERS.gemini.model] });
+  const m = await rt.decideModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.role, "yedek");
+  assert.deepEqual(Array.from(m.log), ["birincil:429-gunluk", "yedek:200"]);
+  assert.equal(calls.length, 2);
+});
 
-  ({ calls, rt } = mk([]));
-  m = await rt.chooseModel("anthropic", "sk-ant-k", undefined, 0);
-  assert.equal(m.model, rt.PROVIDERS.anthropic.model); assert.equal(calls.length, 0, "yedeği olmayan sağlayıcı yoklanmaz");
+test("both busy: stays on a model whose daily quota is not exhausted", async () => {
+  const rt = runtime();
+  geminiMock(rt, { dayOut: [rt.PROVIDERS.gemini.model], busy: [rt.PROVIDERS.gemini.fallback] });
+  const m = await rt.decideModel("gemini", "AQ.k", undefined, 0);
+  assert.equal(m.model, rt.PROVIDERS.gemini.fallback);
+  assert.equal(m.note, "birincil ve yedek yanıt vermedi");
+});
+
+test("quota errors are classified: daily and credit stop, per-minute waits for the advised delay", () => {
+  const { quotaInfo, llmError, isFatal, isTransient } = runtime();
+  const day = { message: "You exceeded your current quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] };
+  const minute = { message: "You exceeded your current quota", details: [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] }, { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" }] };
+  const eDay = llmError(429, day.message, "gemini", quotaInfo(429, day, "gemini"));
+  assert.equal(eDay.quota, "day"); assert.equal(isFatal(eDay), true); assert.equal(isTransient(eDay), false);
+  assert.match(eDay.message, /günlük ücretsiz kullanım hakkı/); assert.doesNotMatch(eDay.message, /bakiye/);
+  const eMin = llmError(429, minute.message, "gemini", quotaInfo(429, minute, "gemini"));
+  assert.equal(eMin.quota, "minute"); assert.equal(eMin.retryMs, 37000); assert.equal(isTransient(eMin), true);
+  const eCredit = llmError(429, "insufficient_quota You exceeded your current quota", "openai", quotaInfo(429, { code: "insufficient_quota", message: "You exceeded your current quota" }, "openai"));
+  assert.equal(eCredit.quota, "credit"); assert.match(eCredit.message, /bakiye/);
+});
+
+test("a model that rejects the thinking setting is retried once without it", async () => {
+  const bodies = [];
+  const fetch = async (url, o) => { const b = JSON.parse(o.body); bodies.push(b); if (b.generationConfig.thinkingConfig) return { ok: false, status: 400, json: async () => ({ error: { message: "Thinking level is not supported for this model." } }) }; return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "{}" }] } }] }) }; };
+  const { callLLM } = runtime({ fetch });
+  const r = await callLLM("gemini", "p", "AQ.k", undefined, "gemini-3.5-flash-lite");
+  assert.equal(r.text, "{}"); assert.equal(bodies.length, 2); assert.equal(bodies[1].generationConfig.thinkingConfig, undefined);
 });
 
 test("generation uses the chosen model for every slot", async () => {
