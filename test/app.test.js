@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,embedUrl,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,decideModel,modelParams,quotaInfo,isFatal,buildEvalSubmission,emptyEvalItems,EVAL_FORM,DEGERLENDIRME_ANON_ENTRY,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -358,10 +358,31 @@ test("generation uses the chosen model for every slot", async () => {
   assert.match(seen[0], new RegExp("/models/" + PROVIDERS.gemini.fallback + ":generateContent$"));
 });
 
-test("the evaluation form is embedded next to the answers with the code prefilled", async () => {
-  const { evaluationUrl, embedUrl } = runtime();
-  const u = embedUrl(await evaluationUrl());
-  assert.equal(u, "https://docs.google.com/forms/d/e/1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw/viewform?usp=pp_url&entry.1828899097=A3412&embedded=true");
-  assert.match(html, /id="evalFrame"/);
-  assert.match(html, /id="paneAns"/);
+test("the evaluation form (Araç 2) is shown inside the tool and posts to the same Google form", () => {
+  const { EVAL_FORM, DEGERLENDIRME_ANON_ENTRY } = runtime();
+  assert.equal(EVAL_FORM.id, "1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw");
+  assert.deepEqual(Array.from(EVAL_FORM.items, i => i[0]), ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"]);
+  assert.deepEqual(Array.from(EVAL_FORM.items, i => i[2]), [2, 2, 2, 2, 2, 2, 2, 2, 1]);
+  const ids = [DEGERLENDIRME_ANON_ENTRY, ...EVAL_FORM.items.map(i => i[3])];
+  assert.equal(new Set(ids).size, ids.length, "entry kimlikleri benzersiz olmalı");
+  assert.ok(ids.every(id => /^\d+$/.test(id)));
+  assert.match(EVAL_FORM.intro, /istediğiniz anda|Dilediğiniz anda/);
+  assert.doesNotMatch(html, /<iframe/);
+  assert.match(html, /id="evalForm"/);
+  assert.match(html, /id="sheet"/);
+});
+
+test("evaluation answers map to the form's labels; empty items are reported, not forced", () => {
+  const { buildEvalSubmission, emptyEvalItems, EVAL_FORM } = runtime();
+  const v = { G1: "4", G2: "", G3: "1", G4: "5", G5: "3", G6: "2", G7: "4", G8: "", G9: "Örnekler bana ait değildi." };
+  assert.deepEqual(Array.from(emptyEvalItems(v)), ["G2", "G8"]);
+  const f = JSON.parse(JSON.stringify(buildEvalSubmission("A3412", v)));
+  const byEntry = e => f.filter(([k]) => k === "entry." + e).map(x => x[1]);
+  const entry = c => EVAL_FORM.items.find(i => i[0] === c)[3];
+  assert.deepEqual(byEntry("1828899097"), ["A3412"]);
+  assert.deepEqual(byEntry(entry("G1")), ["4 = Katılıyorum"]);
+  assert.deepEqual(byEntry(entry("G3")), ["1 = Kesinlikle katılmıyorum"]);
+  assert.deepEqual(byEntry(entry("G2")), [], "boş madde gönderilmez");
+  assert.deepEqual(byEntry(entry("G9")), ["Örnekler bana ait değildi."]);
+  assert.deepEqual(f.find(([k]) => k === "pageHistory"), ["pageHistory", "0"]);
 });
