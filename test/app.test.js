@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,loadSnapshotForm,keyCheckRequest,keyCheckMessage,keyRejected,evaluationUrl,newRunId,systemValue,surveyItems,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -229,4 +229,49 @@ test("overload, rate-limit and network errors are retried; format errors and bad
   assert.equal(isTransient(new Error("Yapay zekâ yanıtı çözümlenemedi.")), false);
   assert.equal(isTransient(new Error("Eksik maddeler: B1")), false);
   assert.equal(isTransient(llmError(400, "bad request", "gemini")), false);
+});
+
+test("embedded form snapshot parses, passes the readiness check and needs no proxy", () => {
+  const { loadSnapshotForm, surveyItems } = runtime();
+  const f = loadSnapshotForm();
+  assert.ok(f, "anlık görüntü hazır olmalı");
+  assert.equal(f.formId, "1FAIpQLSctyx5kZ8mT-1L_-o2dyX7VVzGbQNWWHditqGZUYlgq4o1m7g");
+  const items = Array.from(surveyItems(f), q => q.code);
+  assert.equal(items.length, 34);
+  assert.deepEqual(items.slice(0, 2), ["B1", "B2"]);
+  assert.equal(items.at(-1), "F4");
+  assert.equal(new Set(f.questions.map(q => q.entryId)).size, f.questions.length, "entry kimlikleri benzersiz olmalı");
+  assert.equal(f.questions.filter(q => q.autofill).length, 14);
+  assert.equal(f.questions.find(q => q.autofill === "runid").entryId, "628663600");
+  assert.equal(f.questions.find(q => q.code === "C3").options[3], "4 = Katılıyorum");
+});
+
+test("key check uses a free metadata request on the fixed model and classifies the answer", () => {
+  const { keyCheckRequest, keyCheckMessage, keyRejected, PROVIDERS } = runtime();
+  const g = keyCheckRequest("gemini", "AQ.KEY");
+  assert.equal(g.url, "https://generativelanguage.googleapis.com/v1beta/models/" + PROVIDERS.gemini.model);
+  assert.equal(g.headers["x-goog-api-key"], "AQ.KEY");
+  assert.equal(keyCheckRequest("openai", "sk-x").headers.Authorization, "Bearer sk-x");
+  assert.equal(keyCheckRequest("anthropic", "sk-ant-x").headers["anthropic-dangerous-direct-browser-access"], "true");
+  assert.equal(keyCheckMessage(200, "gemini").cls, "ok");
+  assert.equal(keyCheckMessage(401, "openai").cls, "err");
+  assert.equal(keyCheckMessage(400, "gemini").cls, "err");
+  assert.equal(keyCheckMessage(404, "anthropic").cls, "warn");
+  assert.equal(keyCheckMessage(0, "gemini").cls, "ok", "ağ sorunu öğrenciyi durdurmamalı");
+  assert.equal(keyRejected(503), false);
+});
+
+test("evaluation form opens with the anonymous code prefilled, without the proxy", async () => {
+  const { evaluationUrl } = runtime();
+  const url = await evaluationUrl();
+  assert.equal(url, "https://docs.google.com/forms/d/e/1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw/viewform?usp=pp_url&entry.1828899097=A3412");
+});
+
+test("each click gets a run id that is written to the optional run-id field", () => {
+  const { newRunId, systemValue, makeSlots, S } = runtime({ crypto: globalThis.crypto });
+  const a = newRunId(), b = newRunId();
+  assert.match(a, /^[A-Z2-9]{6}$/);
+  assert.notEqual(a, b);
+  S.runId = a; S.profile = PROFILE; S.slots = makeSlots();
+  assert.equal(systemValue("runid", S.slots[0], "gemini"), a);
 });

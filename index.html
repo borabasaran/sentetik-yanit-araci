@@ -179,12 +179,69 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.5";
+const TOOL_VERSION = "11.6";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
 const SENTETIK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSctyx5kZ8mT-1L_-o2dyX7VVzGbQNWWHditqGZUYlgq4o1m7g/viewform";
 const DEGERLENDIRME_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw/viewform";
+// Formların yapısı (3 Aralık 2026 anlık görüntüsü). Öğrenciler formu aracı üzerinden okumak zorunda kalmaz;
+// form değiştirilirse bu görüntü yenilenmelidir. Görüntü geçersizse araç aracıya (FORM_PROXY) döner.
+const SENTETIK_FORM_SNAPSHOT = {
+  id: "1FAIpQLSctyx5kZ8mT-1L_-o2dyX7VVzGbQNWWHditqGZUYlgq4o1m7g",
+  items: [   // [başlık, tür (0 kısa yanıt, 1 paragraf, 2 çoktan seçmeli), entry kimliği]
+    ["Anonim kodunuz", 0, "1356911543"],
+    ["Sağlayıcı", 0, "1946382763"],
+    ["Model", 0, "1840945134"],
+    ["Koşul", 0, "1209872820"],
+    ["Tekrar", 0, "337954907"],
+    ["Deneme sayısı", 0, "1461536968"],
+    ["Araç sürümü", 0, "686314882"],
+    ["Parametreler", 0, "1249198309"],
+    ["A10 kaynağı", 0, "1339196997"],
+    ["Ders adı", 0, "601315905"],
+    ["Üretim zamanı", 0, "1110746745"],
+    ["Üretim kimliği", 0, "628663600"],
+    ["Profil girdisi", 1, "1787346806"],
+    ["Ham çıktı", 1, "780770977"],
+    ["B1. Yapay zekâ araçlarının her zaman doğru yanıt üretmeyebileceğinin farkındayım.", 2, "165691250"],
+    ["B2. Yapay zekâdan aldığım bilgilerin doğruluğunu farklı kaynaklarla kontrol edebilirim.", 2, "45273708"],
+    ["B3. Yapay zekânın ürettiği metinlerde yanlılık veya eksiklik olabileceğini ayırt edebilirim.", 2, "1746788419"],
+    ["B4. Yapay zekâyı öğrenme hedeflerime uygun biçimde kullanabileceğime inanıyorum.", 2, "1328540664"],
+    ["B5. Yapay zekâ kullanırken etik sınırların farkında olduğumu düşünüyorum.", 2, "466208076"],
+    ["B6. Bir yapay zekâ aracına vereceğim komutu (prompt) amacıma göre düzenleyebilirim.", 2, "1075776674"],
+    ["B7. Yapay zekânın verdiği yanıtın neden yanlış olabileceğini çoğu zaman anlayamam.", 2, "1044970214"],
+    ["B8. Yapay zekâ destekli bir görevde nerede kendi bilgime, nerede araca güvenmem gerektiğine karar verebilirim.", 2, "1609530053"],
+    ["C1. Yapay zekânın öğrenme sürecime katkı sağlayabileceğini düşünüyorum.", 2, "733391896"],
+    ["C2. Yapay zekâ araçlarını kullanmak öğrenmeyi benim için daha verimli hâle getiriyor.", 2, "827453188"],
+    ["C3. Yapay zekâ araçlarının verdiği yanıtlara genel olarak güvenirim.", 2, "221821429"],
+    ["C4. Yapay zekânın eğitimde bu kadar yaygınlaşması beni rahatsız ediyor.", 2, "1133784119"],
+    ["C5. Yapay zekâya fazla bağımlı hâle gelmekten endişe duyarım.", 2, "1178611347"],
+    ["C6. Yapay zekâ kullanırken kendi öğrenmemin zayıflayabileceğini düşünürüm.", 2, "358336937"],
+    ["C7. Yapay zekâ kullanırken hata yapmaktan veya yanlış yönlendirilmekten çekinirim.", 2, "696870066"],
+    ["C8. Yapay zekâ kullanımım konusunda zaman zaman kararsızlık ya da tereddüt hissederim.", 2, "2030401163"],
+    ["D1. Bu derste öğrenme sürecime aktif olarak katıldığımı düşünüyorum.", 2, "444014557"],
+    ["D2. Ders içeriği benim öğrenme ihtiyaçlarımla uyumluydu.", 2, "373551334"],
+    ["D3. Derste kendimi görüşlerimi ifade edebilecek kadar rahat hissettim.", 2, "856330760"],
+    ["D4. Ders sürecinde zorlandığım noktalar yeterince dikkate alındı.", 2, "1285060385"],
+    ["D5. Bu ders, yapay zekâyı daha bilinçli kullanmama katkı sağladı.", 2, "1138442819"],
+    ["D6. Ders içinde yapay zekâ kullanımına dair yeterli rehberlik aldım.", 2, "1931810138"],
+    ["D7. Bu derste görüşlerimin öğretim sürecini etkileyebileceğine inanmıyorum.", 2, "1113082903"],
+    ["D8. Bu derste yapay zekâ kullanımı öğrenme sürecimi somut biçimde etkiledi.", 2, "2072373362"],
+    ["E1. Yapay zekâdan aldığım yanıtları kullanmadan önce her zaman kontrol ederim.", 2, "348669481"],
+    ["E2. Ödevlerimde yapay zekâ çıktısını doğrudan kopyalayıp kullanmam.", 2, "1893443018"],
+    ["E3. Yapay zekâ kullandığım durumları gerektiğinde açıkça belirtirim.", 2, "1762785918"],
+    ["E4. Zaman baskısı olduğunda yapay zekâ yanıtını kontrol etmeden kullandığım olur.", 2, "40706474"],
+    ["E5. Sınav veya değerlendirme süreçlerinde yapay zekâyı kurallara aykırı biçimde kullanmam.", 2, "292699416"],
+    ["E6. Yapay zekâyı, açıkça yasak olduğu durumlarda da zaman zaman kullanırım.", 2, "1689592830"],
+    ["F1. Yapay zekâyı öğrenme sürecinizde en çok hangi amaçla kullanıyorsunuz? Yaşadığınız somut bir örnek anlatınız.", 1, "951717869"],
+    ["F2. Yapay zekâ kullanırken sizi en çok rahatsız eden veya düşündüren konu nedir? Neden?", 1, "654105673"],
+    ["F3. Bu dönem bir ders, ödev veya sınav sürecinde yapay zekâ size nasıl yardımcı oldu ya da olmadı? Somut bir durum üzerinden anlatınız.", 1, "1695205778"],
+    ["F4. Yapay zekânın sizin adınıza anket yanıtı üretmesi fikrine nasıl bakıyorsunuz?", 1, "868901214"]
+  ]
+};
+const DEGERLENDIRME_ANON_ENTRY = "1828899097";
+const LIKERT_LABELS = ["1 = Kesinlikle katılmıyorum","2 = Katılmıyorum","3 = Kararsızım","4 = Katılıyorum","5 = Kesinlikle katılıyorum"];
 // Her sağlayıcı için tek ve sabit model (Araç 3 v3). Veri toplama boyunca değiştirilmez.
 const PROVIDERS = {
   gemini:    { label:"Google Gemini",      model:"gemini-3.8-flash", params:"temperature=1.0; thinking_level=low" },
@@ -198,7 +255,8 @@ const BUSY_TRIES = 5;            // sağlayıcı yoğunluğu (429, 5xx) ve ağ h
 const BUSY_WAIT_MS = [5000, 12000, 25000, 40000];   // yoğunlukta denemeler arası bekleme
 const PARALLEL = 3;              // aynı anda gönderilen üretim isteği
 const RUN_TIMEOUT_MS = 480000;   // bütün üretim için üst süre (8 dk)
-const SUBMIT_GAP_MS = 500;
+const SUBMIT_GAP_MS = 300;
+const KEY_CHECK_DELAY_MS = 500;
 
 /* ====== Araç 1 profil seçenekleri ====== */
 const PROFILE_OPTIONS = {
@@ -218,7 +276,7 @@ const SECTION_TITLES = {
   F:"Bölüm F: Açık Uçlu Sorular"
 };
 
-const S = { form:null, evalForm:null, slots:[], profile:null, saved:false, saveFailures:0 };
+const S = { form:null, evalForm:null, slots:[], profile:null, saved:false, saveFailures:0, runId:"", keyChecked:null };
 const RUN = { controller:null, cancelled:false, busy:false };
 
 /* ====== yardımcılar ====== */
@@ -236,9 +294,43 @@ function checkKey(){
   const box = $("keyInfo");
   if(!key){ box.hidden=true; return; }
   const p = detectProvider(key);
-  if(p){ box.className="note ok"; box.textContent="✓ "+PROVIDERS[p].label+" anahtarı algılandı"; }
+  clearTimeout(KEYCHK.timer); KEYCHK.ctrl?.abort();
+  if(p){
+    box.className="note ok"; box.textContent="✓ "+PROVIDERS[p].label+" anahtarı algılandı · doğrulanıyor…";
+    KEYCHK.timer = setTimeout(()=>verifyKey(key, p), KEY_CHECK_DELAY_MS);
+  }
   else { box.className="note warn"; box.textContent="Anahtar tanınamadı. Gemini anahtarları \"AQ.\" veya \"AIza\", OpenAI anahtarları \"sk-\", Claude anahtarları \"sk-ant-\" ile başlar."; }
   box.hidden=false;
+}
+// Anahtar yapıştırılınca, üretim yapmadan ve ücret doğurmadan anahtarın geçerliliğini ve modele erişimi sınar.
+const KEYCHK = { timer:null, ctrl:null };
+function keyCheckRequest(provider, key){
+  const m = encodeURIComponent(PROVIDERS[provider].model);
+  if(provider==="gemini") return { url:"https://generativelanguage.googleapis.com/v1beta/models/"+m, headers:{"x-goog-api-key":key} };
+  if(provider==="openai") return { url:"https://api.openai.com/v1/models/"+m, headers:{"Authorization":"Bearer "+key} };
+  return { url:"https://api.anthropic.com/v1/models/"+m, headers:{"x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"} };
+}
+function keyRejected(status){ return status===400 || status===401 || status===403; }
+function keyCheckMessage(status, provider){
+  const name = PROVIDERS[provider].label;
+  if(status===200) return { cls:"ok", text:"✓ "+name+" anahtarınız geçerli ve modele erişiyor." };
+  if(keyRejected(status)) return { cls:"err", text:"Bu anahtar "+name+" tarafından kabul edilmedi. Anahtarı yeniden kopyalayıp yapıştırınız; sorun sürerse araştırmacıya bildiriniz." };
+  if(status===404) return { cls:"warn", text:"✓ "+name+" anahtarı algılandı; ancak modele erişim doğrulanamadı. Üretimde sorun çıkarsa araştırmacıya bildiriniz." };
+  return { cls:"ok", text:"✓ "+name+" anahtarı algılandı. Şu anda doğrulanamadı; devam edebilirsiniz." };
+}
+async function verifyKey(key, provider){
+  KEYCHK.ctrl?.abort();
+  const ctrl = new AbortController(); KEYCHK.ctrl = ctrl;
+  let status = 0;
+  try{
+    const rq = keyCheckRequest(provider, key);
+    const r = await fetch(rq.url, { headers:rq.headers, signal:ctrl.signal, cache:"no-store" });
+    status = r.status;
+  }catch(_){ if(ctrl.signal.aborted) return; }
+  if(cleanKey($("akey").value)!==key) return;
+  S.keyChecked = { key, status };
+  const m = keyCheckMessage(status, provider), box = $("keyInfo");
+  box.className = "note " + m.cls; box.textContent = m.text; box.hidden = false;
 }
 function normalizeCode(raw){ return String(raw||"").trim().toLocaleUpperCase("tr"); }
 function validCode(code){ return /^[A-ZÇĞİÖŞÜ][0-9]{4}$/.test(code); }
@@ -305,6 +397,7 @@ const SYSTEM_FIELDS = {
   a10src:   { label:"A10 kaynağı",    required:false, match:t=>normTitle(t)==="a10 kaynağı" },
   course:   { label:"Ders adı",       required:false, match:t=>normTitle(t)==="ders adı" },
   time:     { label:"Üretim zamanı",  required:false, match:t=>normTitle(t)==="üretim zamanı" },
+  runid:    { label:"Üretim kimliği", required:false, match:t=>normTitle(t)==="üretim kimliği" },
   profile:  { label:"Profil girdisi", required:false, match:t=>normTitle(t)==="profil girdisi" },
   raw:      { label:"Ham çıktı",      required:false, match:t=>normTitle(t)==="ham çıktı" }
 };
@@ -345,6 +438,15 @@ function parseForm(html){
   }
   const idm = html.match(/\/forms\/d\/e\/([\w-]+)\//);
   return { title:String(title), questions:qs, unsupported, pages:pageBreaks+1, formId: idm ? idm[1] : null };
+}
+// Anlık görüntüyü parseForm'un okuduğu Google Forms biçimine çevirir.
+function snapshotHtml(snap){
+  const items = snap.items.map(([t,type,entry])=>[null, t, null, type, [[entry, type===2 ? LIKERT_LABELS.map(o=>[o]) : [], null]]]);
+  return '<a href="https://docs.google.com/forms/d/e/'+snap.id+'/viewform"></a><script>FB_PUBLIC_LOAD_DATA_ = '+JSON.stringify([null,[null,items],null,"Form"])+';<\/script>';
+}
+function loadSnapshotForm(){
+  try{ const f = parseForm(snapshotHtml(SENTETIK_FORM_SNAPSHOT)); return checkFormReady(f) ? null : f; }
+  catch(_){ return null; }
 }
 function surveyItems(form){ return form.questions.filter(q=>q.code && !q.autofill); }
 function isLikert(q){ return q.section!=="F"; }
@@ -615,6 +717,7 @@ function systemValue(key, slot, provider){
     case "a10src": return S.profile.a10src;
     case "course": return S.profile.course;
     case "time": return slot.time;
+    case "runid": return S.runId;
     case "profile": return JSON.stringify(S.profile);
     case "raw": return String(slot.raw||"").slice(0,30000);
   }
@@ -663,6 +766,7 @@ async function generateAll(retryOnly){
     S.profile = p;
   }
   if(!$("consent").checked){ showErr("Devam etmek için onay kutusunu işaretleyiniz."); return; }
+  if(S.keyChecked && S.keyChecked.key===key && keyRejected(S.keyChecked.status)){ showErr("Bu API anahtarı sağlayıcı tarafından kabul edilmedi. Anahtarı yeniden kopyalayıp yapıştırınız."); return; }
   if(retryOnly && (S.provider!==provider)){ showErr("Yeniden denemede aynı anahtarı kullanınız."); return; }
 
   RUN.busy = true; RUN.cancelled = false;
@@ -670,9 +774,11 @@ async function generateAll(retryOnly){
   const btn = $("btnGo"), rbtn = $("btnRetry");
   btn.disabled = true; rbtn.disabled = true; $("btnCancel").hidden = false;
   lockInputs(true);
+  keepAwake(true);
   const setB = t => { btn.innerHTML = '<span class="spin"></span>' + t; };
   const timer = setTimeout(()=>controller.abort(new DOMException("zaman aşımı","TimeoutError")), RUN_TIMEOUT_MS);
   try{
+    if(!S.form) S.form = loadSnapshotForm();
     if(!S.form){
       setB("Araştırma formu açılıyor…"); startProgress("Araştırma formu açılıyor");
       const html = await fetchForm(normalizeFormUrl(SENTETIK_FORM_URL), controller.signal);
@@ -681,7 +787,7 @@ async function generateAll(retryOnly){
       if(notReady) throw notReady;
       S.form = parsed;
     }
-    if(!retryOnly || !S.slots.length){ S.slots = makeSlots(); S.provider = provider; }
+    if(!retryOnly || !S.slots.length){ S.slots = makeSlots(); S.provider = provider; S.runId = newRunId(); }
     const todo = S.slots.filter(s=>!s.ok);
     let done = S.slots.length - todo.length;
     setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length);
@@ -698,6 +804,7 @@ async function generateAll(retryOnly){
     setB("Yanıtlar kaydediliyor…"); startProgress("Yanıtlar araştırma formuna kaydediliyor");
     S.saveFailures = await saveAll(provider);
     S.saved = true;
+    rememberResult(provider);
     showResult(provider);
   }catch(e){
     const aborted = e.name==="AbortError" || e.name==="TimeoutError" || controller.signal.aborted;
@@ -709,6 +816,7 @@ async function generateAll(retryOnly){
     RUN.busy = false; RUN.controller = null;
     $("btnCancel").hidden = true;
     stopProgress();
+    keepAwake(false);
     btn.disabled = false; rbtn.disabled = false; btn.textContent = "Yanıtları üret";
     if(!S.saved) lockInputs(false, S.slots.some(s=>s.ok));
   }
@@ -725,27 +833,31 @@ function cancelCurrent(){
   RUN.cancelled = true;
   RUN.controller.abort(new DOMException("İşlem kullanıcı tarafından iptal edildi","AbortError"));
 }
-function renderAnswers(slot){
+// Öğrenciye gösterilen yanıtın satırları: [bölüm, madde metni, yanıt].
+function answerRows(slot){
+  return surveyItems(S.form).filter(q=>slot.answers[q.code]).map(q=>[q.section, q.code+". "+q.text, slot.answers[q.code].option]);
+}
+function renderRows(rows){
   let h = "", sec = "";
-  for(const q of surveyItems(S.form)){
-    const a = slot.answers[q.code]; if(!a) continue;
-    if(q.section!==sec){ sec=q.section; h += '<div class="sec">'+esc(SECTION_TITLES[sec]||("Bölüm "+sec))+'</div>'; }
-    h += '<div class="ai"><div class="aq">'+esc(q.code+". "+q.text)+'</div><div class="aa">'+esc(a.option)+'</div></div>';
+  for(const [section, question, answer] of rows){
+    if(section!==sec){ sec=section; h += '<div class="sec">'+esc(SECTION_TITLES[sec]||("Bölüm "+sec))+'</div>'; }
+    h += '<div class="ai"><div class="aq">'+esc(question)+'</div><div class="aa">'+esc(answer)+'</div></div>';
   }
   return h;
 }
-function showResult(provider){
+function showResult(provider, rows){
   $("mainCard").hidden = true;
   $("resultCard").hidden = false;
   $("saveLine").textContent = S.saveFailures
     ? "Yanıtlar üretildi; ancak " + S.saveFailures + " kaydın iletimi başarısız olmuş olabilir. Lütfen araştırmacıya anonim kodunuzla bildiriniz."
     : "Yanıtlar üretildi ve araştırma formuna iletildi (" + PROVIDERS[provider].label + ").";
-  $("answers").innerHTML = renderAnswers(shownSlot());
+  $("answers").innerHTML = renderRows(rows || answerRows(shownSlot()));
   window.scrollTo?.({top:0,behavior:"smooth"});
 }
 async function evaluationUrl(){
   const base = normalizeFormUrl(DEGERLENDIRME_FORM_URL);
   const code = normalizeCode($("anon").value);
+  if(DEGERLENDIRME_ANON_ENTRY) return base + "?usp=pp_url&entry." + DEGERLENDIRME_ANON_ENTRY + "=" + encodeURIComponent(code);
   try{
     if(!S.evalForm) S.evalForm = parseForm(await fetchForm(base));
     const q = S.evalForm.questions.find(q=>/anonim/i.test(q.title));
@@ -759,6 +871,58 @@ async function openEvaluation(){
   if(w){ w.location.href = url; } else { window.location.href = url; }
 }
 
+/* ====== sınıf ortamı: ekranı açık tutma, taslak ve sonuç saklama ====== */
+// Üretim sürerken telefon ekranının kararıp işlemi durdurmasını önler (destekleyen tarayıcılarda).
+const WAKE = { lock:null };
+async function keepAwake(on){
+  try{
+    if(on && !WAKE.lock && navigator.wakeLock){ WAKE.lock = await navigator.wakeLock.request("screen"); WAKE.lock.addEventListener?.("release", ()=>{ WAKE.lock = null; }); }
+    if(!on && WAKE.lock){ const l = WAKE.lock; WAKE.lock = null; await l.release(); }
+  }catch(_){}
+}
+function newRunId(){
+  const a = new Uint8Array(6);
+  try{ crypto.getRandomValues(a); }catch(_){ for(let i=0;i<a.length;i++) a[i] = Math.floor(Math.random()*256); }
+  return Array.from(a, b=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b%32]).join("");
+}
+// Taslak ve sonuç yalnızca bu sekmede (sessionStorage) tutulur; anahtar asla saklanmaz. Sekme kapanınca silinir.
+const DRAFT_KEY = "sya_taslak_v1", RESULT_KEY = "sya_sonuc_v1";
+function tabStore(){ try{ return window.sessionStorage || null; }catch(_){ return null; } }
+function saveDraft(){
+  const st = tabStore(); if(!st || S.saved || RUN.busy) return;
+  try{
+    const p = readProfile();
+    st.setItem(DRAFT_KEY, JSON.stringify({ anon:$("anon").value, a6diger:$("a6diger").value, a1:p.a1, a4:p.a4, a5:p.a5, a6:p.a6, a7:p.a7, a8:p.a8, a9:p.a9, course:$("ders").value, a10:$("a10").value, a10src:p.a10src }));
+  }catch(_){}
+}
+function checkValue(name, v){ document.querySelectorAll('input[name="'+name+'"]').forEach(el=>{ if(el.value===v) el.checked = true; }); }
+function restoreDraft(){
+  const st = tabStore(); if(!st) return;
+  let d = null; try{ d = JSON.parse(st.getItem(DRAFT_KEY) || "null"); }catch(_){}
+  if(!d) return;
+  $("anon").value = d.anon || ""; $("a6diger").value = d.a6diger || ""; $("ders").value = d.course || ""; $("a10").value = d.a10 || "";
+  for(const k of ["a1","a4","a5","a7","a8","a9","a10src"]) if(d[k]) checkValue(k, d[k]);
+  (d.a6 || []).forEach(v=>checkValue("a6", v));
+  updateA10Count();
+}
+function rememberResult(provider){
+  const st = tabStore(); if(!st) return;
+  try{
+    st.setItem(RESULT_KEY, JSON.stringify({ code:normalizeCode($("anon").value), provider, saveFailures:S.saveFailures, rows:answerRows(shownSlot()) }));
+    st.removeItem(DRAFT_KEY);
+  }catch(_){}
+}
+// Kaydedilmiş bir sonuç varsa (ör. sayfa yenilendiyse) yeniden üretim yapılmaz; aynı sonuç ve değerlendirme düğmesi gösterilir.
+function restoreResult(){
+  const st = tabStore(); if(!st) return false;
+  let r = null; try{ r = JSON.parse(st.getItem(RESULT_KEY) || "null"); }catch(_){}
+  if(!r || !r.rows || !PROVIDERS[r.provider]) return false;
+  S.saved = true; S.saveFailures = r.saveFailures || 0;
+  $("anon").value = r.code;
+  showResult(r.provider, r.rows);
+  return true;
+}
+
 /* ====== başlatma ====== */
 function fillChips(id, opts, multi){
   $(id).innerHTML = opts.map(o=>'<label><input type="'+(multi?"checkbox":"radio")+'" name="'+id+'" value="'+esc(o)+'"> '+esc(o)+'</label>').join("");
@@ -770,7 +934,7 @@ async function pasteInto(id){
     const t = await navigator.clipboard.readText();
     if(!t) throw new Error("boş");
     el.value = id==="akey" ? cleanKey(t) : t.trim();
-    if(id==="akey") checkKey(); else updateA10Count();
+    if(id==="akey") checkKey(); else { updateA10Count(); saveDraft(); }
   }catch(_){
     el.focus();
     const box = id==="akey" ? $("keyInfo") : $("a10Info");
@@ -782,6 +946,10 @@ async function pasteInto(id){
 function init(){
   for(const id of ["a1","a4","a5","a7","a8","a9"]) fillChips(id, PROFILE_OPTIONS[id], false);
   fillChips("a6", PROFILE_OPTIONS.a6, true);
+  if(!restoreResult()) restoreDraft();
+  $("mainCard").addEventListener("input", saveDraft);
+  $("mainCard").addEventListener("change", saveDraft);
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && RUN.busy) keepAwake(true); });
   if(!SENTETIK_FORM_URL || !DEGERLENDIRME_FORM_URL){
     const e = $("configErr"); e.textContent = "Araç henüz yapılandırılmadı: araştırma formlarının bağlantıları eksik. Lütfen araştırmacıya bildiriniz."; e.hidden = false;
   }
