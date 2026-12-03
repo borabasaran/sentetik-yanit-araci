@@ -28,6 +28,13 @@ h2{font-family:'Sora',sans-serif;font-size:17px;color:var(--ink);font-weight:600
 label,.lbl{display:block;font-size:14px;font-weight:600;color:var(--ink);margin:16px 0 6px}
 .card > label:first-of-type{margin-top:10px}
 .hint{font-size:13px;color:var(--mist);margin-top:4px}
+.counter{font-size:13px;margin:0 0 6px;color:var(--warn-tx)}
+.counter.ok{color:var(--ok-tx)}
+.prog{list-style:none;margin-top:8px}
+.prog li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid #BFDDDB;font-size:14px}
+.prog li:first-child{border-top:none}
+.prog li span:first-child{white-space:nowrap}
+.prog li span:last-child{text-align:right}
 input[type=text],input[type=password],select,textarea{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:16px;color:var(--slate);background:#fff;min-height:48px}
 textarea{min-height:130px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
@@ -132,7 +139,8 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
   <input type="text" id="ders" autocomplete="off" placeholder="Birinci oturumda yazdığınız ders">
 
   <label for="a10">Kendinizi tanıttığınız metin (A10)</label>
-  <textarea id="a10" placeholder="Birinci oturumda kendinize kopyaladığınız metni buraya yapıştırınız."></textarea>
+  <div class="counter" id="a10Count" aria-live="polite">Birkaç cümle yazınız (en az 80 karakter). Şu an: 0 karakter</div>
+  <textarea id="a10" placeholder="Birinci oturumda kendinize kopyaladığınız metni buraya yapıştırınız." oninput="updateA10Count()"></textarea>
   <button type="button" class="mini block" id="btnPasteA10" onclick="pasteInto('a10')">Kopyaladığım metni yapıştır</button>
   <div id="a10Info" class="note" hidden></div>
   <div class="note warn">Metinde adınız, öğrenci numaranız veya sizi tanınabilir kılacak bir ayrıntı bulunmamalıdır.</div>
@@ -151,6 +159,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
   <div id="ebox" class="note err" hidden></div>
   <button class="primary" id="btnGo" onclick="generateAll()">Yanıtları üret</button>
   <button class="ghost" id="btnRetry" onclick="generateAll(true)" hidden>Tamamlanamayan üretimleri yeniden dene</button>
+  <div class="note info" id="progress" aria-live="polite" hidden></div>
   <button class="ghost" id="btnCancel" onclick="cancelCurrent()" hidden>İşlemi iptal et</button>
 </div>
 </div>
@@ -170,7 +179,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.3";
+const TOOL_VERSION = "11.5";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
@@ -184,8 +193,11 @@ const PROVIDERS = {
 };
 const CONDITIONS = [ {key:"profil", label:"Profil-temelli"}, {key:"sifir", label:"Sıfır-bağlam"} ];
 const REPEATS = 3;
-const AUTO_TRIES = 2;            // bir üretim yuvası için otomatik deneme sayısı
-const LLM_TIMEOUT_MS = 120000;
+const AUTO_TRIES = 2;            // biçim/içerik hatasında (çözümlenemeyen veya eksik yanıt) deneme sayısı
+const BUSY_TRIES = 5;            // sağlayıcı yoğunluğu (429, 5xx) ve ağ hatalarında deneme sayısı
+const BUSY_WAIT_MS = [5000, 12000, 25000, 40000];   // yoğunlukta denemeler arası bekleme
+const PARALLEL = 3;              // aynı anda gönderilen üretim isteği
+const RUN_TIMEOUT_MS = 480000;   // bütün üretim için üst süre (8 dk)
 const SUBMIT_GAP_MS = 500;
 
 /* ====== Araç 1 profil seçenekleri ====== */
@@ -376,12 +388,23 @@ function readProfile(){
     course:$("ders").value.trim(), a10:$("a10").value.trim(), a10src: src ? src.value : ""
   };
 }
+const A10_MIN = 80;
+function countSentences(t){ return String(t||"").split(/[.!?…]+(?=\s|$)/).map(x=>x.trim()).filter(x=>x.split(/\s+/).length>=2).length; }
+function a10Status(t){
+  const text = String(t||"").trim(), n = text.length, c = countSentences(text);
+  return { ok: n>=A10_MIN, text: (n>=A10_MIN ? "✓ " : "Birkaç cümle yazınız (en az "+A10_MIN+" karakter). ") + "Şu an: " + n + " karakter, " + c + " cümle" };
+}
+function updateA10Count(){
+  const el = $("a10Count"); if(!el) return;
+  const st = a10Status($("a10").value);
+  el.textContent = st.text; el.className = "counter" + (st.ok ? " ok" : "");
+}
 function profileProblems(p){
   const miss = [];
   for(const k of ["a1","a4","a5","a7","a8","a9"]) if(!p[k]) miss.push("profil sorularının tamamı");
   if(!p.a6.length) miss.push("kullanım amaçları");
   if(!p.course) miss.push("ders adı");
-  if(p.a10.length < 80) miss.push("tanıtım metni (en az birkaç cümle)");
+  if(p.a10.length < A10_MIN) miss.push("tanıtım metni (en az "+A10_MIN+" karakter)");
   if(!p.a10src) miss.push("tanıtım metninin kaynağı");
   return [...new Set(miss)];
 }
@@ -508,31 +531,75 @@ function validateGenerated(raw, form){
 /* ====== üretim yuvaları ====== */
 function makeSlots(){
   const slots = [];
-  for(const c of CONDITIONS) for(let r=1; r<=REPEATS; r++) slots.push({condition:c.key, conditionLabel:c.label, repeat:r, tries:0, ok:false, answers:null, raw:"", model:"", time:"", errors:[]});
+  for(const c of CONDITIONS) for(let r=1; r<=REPEATS; r++) slots.push({condition:c.key, conditionLabel:c.label, repeat:r, state:"bekliyor", tries:0, ok:false, answers:null, raw:"", model:"", time:"", errors:[]});
   return slots;
 }
 function shownSlot(){ return S.slots.find(s=>s.condition==="profil" && s.repeat===1); }
 async function runSlot(slot, provider, key, signal){
   const prompt = buildPrompt(slot.condition, S.profile, S.form);
-  while(!slot.ok && slot.tries < (slot.maxTries||AUTO_TRIES)){
+  let contentFails = 0, busyFails = 0;
+  while(!slot.ok){
     if(signal.aborted) throw new DOMException("İşlem iptal edildi","AbortError");
     slot.tries++;
+    slot.state = slot.tries>1 ? "yeniden deneniyor ("+slot.tries+". deneme)" : "üretiliyor…";
+    renderProgress();
     try{
       const res = await callLLM(provider, prompt, key, signal);
       const parsed = extractJSON(res.text);
       const {out, missing} = validateGenerated(parsed, S.form);
       if(missing.length) throw new Error("Eksik maddeler: "+missing.slice(0,5).join(", ")+(missing.length>5?" …":""));
-      slot.ok = true; slot.answers = out; slot.raw = res.text; slot.model = res.model; slot.time = new Date().toISOString();
+      slot.ok = true; slot.state = "✓ tamamlandı"; slot.answers = out; slot.raw = res.text; slot.model = res.model; slot.time = new Date().toISOString();
     }catch(e){
       if(signal.aborted) throw e;
       slot.errors.push({try:slot.tries, at:new Date().toISOString(), error:e.message+(e.detail?" | "+e.detail:"")});
       slot.lastError = e;
-      if(e.http===401 || e.http===403 || /bakiye|kullanım hakkı/.test(e.message)) break;
-      if(slot.tries < (slot.maxTries||AUTO_TRIES)) await sleep(e.http===429 ? 8000 : 1500);
+      if(e.http===401 || e.http===403 || e.http===404 || /bakiye|kullanım hakkı/.test(e.message)) break;
+      if(isTransient(e)){
+        if(++busyFails >= BUSY_TRIES) break;
+        const w = BUSY_WAIT_MS[Math.min(busyFails-1, BUSY_WAIT_MS.length-1)] + Math.floor(Math.random()*2000);
+        slot.state = "sağlayıcı yoğun, " + Math.round(w/1000) + " sn sonra yeniden denenecek";
+        renderProgress();
+        await sleepAbortable(w, signal);
+      } else {
+        if(++contentFails >= AUTO_TRIES) break;
+        await sleepAbortable(1500, signal);
+      }
     }
   }
+  if(!slot.ok) slot.state = "tamamlanamadı";
+  renderProgress();
   return slot;
 }
+// Geçici hata mı (yoğunluk, kota sınırı, ağ)? Biçim/içerik hataları geçici sayılmaz.
+function isTransient(e){
+  if(e.http) return e.http===408 || e.http===429 || e.http>=500;
+  return !/çözümlenemedi|Eksik maddeler/.test(e.message||"");
+}
+function sleepAbortable(ms, signal){
+  return new Promise((resolve,reject)=>{
+    if(signal?.aborted) return reject(new DOMException("İşlem iptal edildi","AbortError"));
+    const t = setTimeout(()=>{ signal?.removeEventListener("abort",on); resolve(); }, ms);
+    const on = ()=>{ clearTimeout(t); reject(new DOMException("İşlem iptal edildi","AbortError")); };
+    signal?.addEventListener("abort", on, {once:true});
+  });
+}
+// En fazla n işi aynı anda yürütür.
+async function runPool(items, n, fn){
+  let i = 0;
+  await Promise.all(Array.from({length:Math.min(n, items.length)}, async()=>{ while(i < items.length){ const it = items[i++]; await fn(it); } }));
+}
+// Üretim sırasında geçen süreyi ve her üretimin durumunu gösterir (işlemin takılmadığı görülsün diye).
+const PROG = { start:0, stage:"", timer:null };
+function renderProgress(){
+  const box = typeof document!=="undefined" && $("progress"); if(!box || !PROG.start) return;
+  const sec = Math.round((Date.now()-PROG.start)/1000);
+  let h = "<div><strong>" + esc(PROG.stage) + "</strong> · geçen süre: " + sec + " sn</div>";
+  h += '<div class="hint">Bu işlem genellikle 1-3 dakika sürer. Lütfen sayfayı kapatmayınız ve ekranı kilitlemeyiniz.</div>';
+  if(S.slots.length) h += '<ul class="prog">' + S.slots.map(s=>"<li><span>"+esc(s.conditionLabel+" "+s.repeat)+"</span><span>"+esc(s.state)+"</span></li>").join("") + "</ul>";
+  box.innerHTML = h; box.hidden = false;
+}
+function startProgress(stage){ PROG.start = PROG.start || Date.now(); PROG.stage = stage; clearInterval(PROG.timer); PROG.timer = setInterval(renderProgress, 1000); renderProgress(); }
+function stopProgress(){ clearInterval(PROG.timer); PROG.timer = null; PROG.start = 0; const box=$("progress"); if(box) box.hidden = true; }
 
 /* ====== gönderim ====== */
 function systemValue(key, slot, provider){
@@ -604,10 +671,10 @@ async function generateAll(retryOnly){
   btn.disabled = true; rbtn.disabled = true; $("btnCancel").hidden = false;
   lockInputs(true);
   const setB = t => { btn.innerHTML = '<span class="spin"></span>' + t; };
-  const timer = setTimeout(()=>controller.abort(new DOMException("zaman aşımı","TimeoutError")), LLM_TIMEOUT_MS*2);
+  const timer = setTimeout(()=>controller.abort(new DOMException("zaman aşımı","TimeoutError")), RUN_TIMEOUT_MS);
   try{
     if(!S.form){
-      setB("Araştırma formu açılıyor…");
+      setB("Araştırma formu açılıyor…"); startProgress("Araştırma formu açılıyor");
       const html = await fetchForm(normalizeFormUrl(SENTETIK_FORM_URL), controller.signal);
       const parsed = parseForm(html);
       const notReady = checkFormReady(parsed);
@@ -615,11 +682,12 @@ async function generateAll(retryOnly){
       S.form = parsed;
     }
     if(!retryOnly || !S.slots.length){ S.slots = makeSlots(); S.provider = provider; }
-    else S.slots.filter(s=>!s.ok).forEach(s=>{ s.maxTries = s.tries + AUTO_TRIES; });
     const todo = S.slots.filter(s=>!s.ok);
     let done = S.slots.length - todo.length;
     setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length);
-    await Promise.all(todo.map((s,i)=> sleep(i*400).then(()=>runSlot(s, provider, key, controller.signal)).then(()=>{ done += s.ok?1:0; setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length); })));
+    startProgress("Yapay zekâ yanıtları üretiliyor");
+    todo.forEach(s=>{ s.state = "sırada"; });
+    await runPool(todo, PARALLEL, s=> runSlot(s, provider, key, controller.signal).then(()=>{ done += s.ok?1:0; setB("Yanıtlar üretiliyor: " + done + "/" + S.slots.length); }));
     const failed = S.slots.filter(s=>!s.ok);
     if(failed.length){
       const e = failed[0].lastError || new Error("Bazı üretimler tamamlanamadı.");
@@ -627,7 +695,7 @@ async function generateAll(retryOnly){
       err.detail = e.detail; err.partial = true;
       throw err;
     }
-    setB("Yanıtlar kaydediliyor…");
+    setB("Yanıtlar kaydediliyor…"); startProgress("Yanıtlar araştırma formuna kaydediliyor");
     S.saveFailures = await saveAll(provider);
     S.saved = true;
     showResult(provider);
@@ -640,6 +708,7 @@ async function generateAll(retryOnly){
     clearTimeout(timer);
     RUN.busy = false; RUN.controller = null;
     $("btnCancel").hidden = true;
+    stopProgress();
     btn.disabled = false; rbtn.disabled = false; btn.textContent = "Yanıtları üret";
     if(!S.saved) lockInputs(false, S.slots.some(s=>s.ok));
   }
@@ -701,7 +770,7 @@ async function pasteInto(id){
     const t = await navigator.clipboard.readText();
     if(!t) throw new Error("boş");
     el.value = id==="akey" ? cleanKey(t) : t.trim();
-    if(id==="akey") checkKey();
+    if(id==="akey") checkKey(); else updateA10Count();
   }catch(_){
     el.focus();
     const box = id==="akey" ? $("keyInfo") : $("a10Info");
