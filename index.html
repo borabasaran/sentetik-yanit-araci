@@ -170,12 +170,12 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.1";
+const TOOL_VERSION = "11.2";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
-const SENTETIK_FORM_URL = "";
-const DEGERLENDIRME_FORM_URL = "";
+const SENTETIK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSctyx5kZ8mT-1L_-o2dyX7VVzGbQNWWHditqGZUYlgq4o1m7g/viewform";
+const DEGERLENDIRME_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw/viewform";
 // Her sağlayıcı için tek ve sabit model (Araç 3 v3). Veri toplama boyunca değiştirilmez.
 const PROVIDERS = {
   gemini:    { label:"Google Gemini",      model:"gemini-3.8-flash", params:"temperature=1.0; thinking_level=low" },
