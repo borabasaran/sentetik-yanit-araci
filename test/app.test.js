@@ -17,7 +17,7 @@ function runtime(overrides = {}, values = {}) {
     ...overrides,
   };
   vm.createContext(context);
-  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
+  vm.runInContext(source + ";globalThis.hooks={detectProvider,normalizeCode,validCode,normalizeFormUrl,parseForm,checkFormReady,likertOption,buildPrompt,extractJSON,validateGenerated,makeSlots,shownSlot,callLLM,llmError,buildSubmission,profileProblems,a10Status,countSentences,isTransient,S,PROVIDERS,TOOL_VERSION,FORM_PROXY,REPEATS};", context);
   return { ...context.hooks, context, elements };
 }
 
@@ -209,4 +209,24 @@ test("version is consistent across page signature and package.json", () => {
 test("student-facing text addresses students formally", () => {
   assert.doesNotMatch(html, /yapıştır[.,;]|Anahtarın yok|profilin(?![a-zçğıöşü])|\bgir\b/);
   assert.match(html, /yapıştırınız/);
+});
+
+test("A10 counter shows characters and sentences and matches the minimum", () => {
+  const { a10Status, countSentences, profileProblems } = runtime();
+  assert.equal(countSentences("Merhaba ben öğrenciyim. Almanca seviyorum! Ok."), 2);
+  const short = a10Status("Kısa bir metin.");
+  assert.equal(short.ok, false);
+  assert.match(short.text, /en az 80 karakter/);
+  assert.equal(a10Status(PROFILE.a10).ok, true);
+  assert.equal(a10Status(PROFILE.a10).ok, profileProblems(PROFILE).length === 0);
+});
+
+test("overload, rate-limit and network errors are retried; format errors and bad keys are not treated as overload", () => {
+  const { isTransient, llmError } = runtime();
+  assert.equal(isTransient(llmError(503, "This model is currently experiencing high demand", "gemini")), true);
+  assert.equal(isTransient(llmError(429, "rate limit", "gemini")), true);
+  assert.equal(isTransient(new TypeError("Failed to fetch")), true);
+  assert.equal(isTransient(new Error("Yapay zekâ yanıtı çözümlenemedi.")), false);
+  assert.equal(isTransient(new Error("Eksik maddeler: B1")), false);
+  assert.equal(isTransient(llmError(400, "bad request", "gemini")), false);
 });
