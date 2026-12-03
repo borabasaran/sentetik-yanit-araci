@@ -67,23 +67,41 @@ button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .alist{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:14px}
-/* sonuç ekranı: yanıtlar ve değerlendirme formu yan yana (geniş ekran) veya sekmeli (telefon) */
+/* sonuç ekranı: geniş ekranda yanıtlar ve değerlendirme formu yan yana; telefonda alt alta, yanıtlar alttan açılan panelde */
 body.wide .wrap{max-width:1240px}
-.seg{display:flex;gap:6px;position:sticky;top:0;z-index:5;background:var(--card);padding:10px 0 8px;margin-top:8px}
-.seg button{margin:0;min-height:46px;padding:8px 10px;font-size:15px;background:var(--teal-soft);color:var(--teal-dk);border:1.5px solid #BFDDDB}
-.seg button[aria-selected="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
-.pane.off{display:none}
-.panehead{font-family:'Sora',sans-serif;font-size:15px;font-weight:600;color:var(--ink);margin:4px 0 0}
-#evalFrame{display:block;width:100%;height:calc(100vh - 140px);height:calc(100dvh - 140px);min-height:560px;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:10px}
-.evalalt{display:block;font-size:13px;color:var(--mist);margin-top:8px;text-align:center}
+.panehead{font-family:'Sora',sans-serif;font-size:16px;font-weight:600;color:var(--ink);margin:18px 0 0}
 .gotoeval{margin-top:12px}
+.evintro{margin-top:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px}
+.evintro summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px;display:flex;align-items:center}
+.evintro div{white-space:pre-wrap;margin-top:6px;color:var(--slate)}
+.evcode{font-size:14px;margin-top:12px;color:var(--slate)}
+.evsec{font-size:14px;color:var(--mist);margin-top:14px}
+.gq{padding:14px 0 4px;border-top:1px solid var(--line);margin-top:12px}
+.gq .qt{font-size:15px;font-weight:600;color:var(--ink);line-height:1.45}
+.gq.miss .qt{color:var(--err-tx)}
+.lk{display:grid;gap:6px;margin-top:10px}
+.lk label{display:flex;align-items:center;gap:10px;margin:0;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:15px;font-weight:500;color:var(--slate);background:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lk input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--teal)}
+.lk label:has(input:checked){border-color:var(--teal);background:var(--teal-soft);color:var(--teal-dk)}
+.lk label:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
+.gq textarea{margin-top:10px;min-height:110px}
+.evalalt{display:block;font-size:13px;color:var(--mist);margin-top:10px;text-align:center}
+.peek{display:none}
+.sheet{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(22,50,79,.38)}
+.sheetbox{background:var(--card);border-radius:16px 16px 0 0;max-height:86vh;max-height:86dvh;display:flex;flex-direction:column;box-shadow:0 -6px 24px rgba(22,50,79,.18)}
+.sheethead{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sheethead strong{font-family:'Sora',sans-serif;font-size:15px;color:var(--ink)}
+.sheethead button{width:auto;margin:0;min-height:44px;padding:0 16px;font-size:15px;background:var(--teal);color:#fff}
+.sheetbody{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 12px calc(16px + env(safe-area-inset-bottom))}
+body.sheeton{overflow:hidden}
+@media(max-width:899px){
+  body.evalon .peek{display:flex;align-items:center;justify-content:center;gap:8px;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:20;width:auto;margin:0;min-height:52px;background:var(--ink);color:#fff;border-radius:99px;box-shadow:0 6px 18px rgba(22,50,79,.28)}
+  body.wide .wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
 @media(min-width:900px){
-  .seg,.gotoeval{display:none}
-  .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:14px}
-  .pane.off{display:block}
+  .gotoeval{display:none}
+  .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start;margin-top:6px}
   #paneAns{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
-  #paneAns .alist{margin-top:10px}
-  #evalFrame{height:calc(100vh - 70px);height:calc(100dvh - 70px)}
 }
 .sec{background:var(--paper);padding:8px 14px;font-size:13px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--line)}
 .ai{padding:11px 14px;border-bottom:1px solid var(--line)}
@@ -185,22 +203,24 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 <div class="card" id="resultCard" hidden>
   <h2>Yapay zekânın sizin profilinize göre verdiği yanıtlar</h2>
   <div class="note ok" id="saveLine"></div>
-  <p class="hint" style="margin-top:10px">Bu yanıtlar sizin yanıtınız olarak kaydedilmez; ayrı ve açıkça etiketlenmiş bir sentetik veri setinde saklanır. Şimdi yanıtları okuyup değerlendirme formunu doldurunuz. Formu doldururken yanıtlara istediğiniz kadar dönüp bakabilirsiniz.</p>
-  <div class="seg" id="seg" role="tablist" aria-label="Yanıtlar ve değerlendirme formu">
-    <button type="button" role="tab" id="tabAns" aria-selected="true" aria-controls="paneAns" onclick="showPane('ans')">Yanıtlar</button>
-    <button type="button" role="tab" id="tabEval" aria-selected="false" aria-controls="paneEval" onclick="showPane('eval')">Değerlendirme formu</button>
-  </div>
+  <p class="hint" style="margin-top:10px">Bu yanıtlar sizin yanıtınız olarak kaydedilmez; ayrı ve açıkça etiketlenmiş bir sentetik veri setinde saklanır. Önce yanıtları okuyunuz, ardından değerlendirme formunu doldurunuz. Formu doldururken yanıtlara istediğiniz kadar dönüp bakabilirsiniz.</p>
   <div class="split">
-    <div class="pane" id="paneAns" role="tabpanel" aria-labelledby="tabAns">
+    <div id="paneAns">
       <div class="panehead">Yapay zekânın sizin adınıza verdiği yanıtlar</div>
       <div class="alist" id="answers"></div>
-      <button type="button" class="primary gotoeval" onclick="showPane('eval')">Değerlendirme formuna geç →</button>
+      <button type="button" class="primary gotoeval" onclick="goToEval()">Değerlendirme formuna geç ↓</button>
     </div>
-    <div class="pane off" id="paneEval" role="tabpanel" aria-labelledby="tabEval">
+    <div id="paneEval">
       <div class="panehead">Değerlendirme formu</div>
-      <iframe id="evalFrame" title="Değerlendirme formu"></iframe>
-      <a class="evalalt" id="evalLink" href="#" target="_blank" rel="noopener">Form görünmüyorsa yeni sekmede açınız ↗</a>
+      <div id="evalForm"></div>
     </div>
+  </div>
+</div>
+<button type="button" class="peek" id="peekBtn" onclick="openSheet()" aria-controls="sheet">Yapay zekânın yanıtlarına bak ▲</button>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden onclick="if(event.target===this) closeSheet()">
+  <div class="sheetbox">
+    <div class="sheethead"><strong id="sheetTitle">Yapay zekânın yanıtları</strong><button type="button" onclick="closeSheet()">Kapat ▼</button></div>
+    <div class="sheetbody" id="sheetBody"><div class="alist" id="sheetAnswers"></div></div>
   </div>
 </div>
 
@@ -211,7 +231,7 @@ footer{margin-top:28px;font-size:12px;color:var(--mist);text-align:center;line-h
 "use strict";
 /* ====== yapılandırma (araştırmacı) ====== */
 // Araç sürümü: imza.js içindeki SURUM ve package.json ile aynı tutulur (test denetler).
-const TOOL_VERSION = "11.9";
+const TOOL_VERSION = "12.0";
 // Form okuma aracısı: araştırmacının Apps Script web uygulaması. URL ile değiştirilemez.
 const FORM_PROXY = "https://script.google.com/macros/s/AKfycbxdPBSNfz6gE6B06by3eKjAeZcEYcaM6FwEAotpXmLv3FIYV2nxdAiETIPHqrlueSm-og/exec";
 // Araştırmacının 2. oturum formları (Oturum2_Form_Kurulum.gs ile oluşturulur). Sayfa adresinden değiştirilemez.
@@ -273,6 +293,25 @@ const SENTETIK_FORM_SNAPSHOT = {
   ]
 };
 const DEGERLENDIRME_ANON_ENTRY = "1828899097";
+// Değerlendirme formunun (Araç 2) yapısı (3 Aralık 2026 anlık görüntüsü). Form aracın içinde gösterilir ve yanıtlar
+// aynı Google formuna kaydedilir. Google formunda değişiklik yapılırsa bu görüntü de yenilenmelidir.
+// Google formunda olduğu gibi yalnızca anonim kod zorunludur; boş madde varsa öğrenci gönderimden önce bir kez uyarılır.
+const EVAL_FORM = {
+  id: "1FAIpQLSf-TUytMj0RPzbYP8jC5iX4XwIdT2F2wecod5zeglEFNvB-xw",
+  intro: "Yükseköğretimde Büyük Dil Modeli Tabanlı Sentetik Öğrenci Yanıtlarının Geçerliği: Gerçek Öğrenci Öz-Bildirimleriyle Karşılaştırmalı Bir Araştırma\n\nYapay Zekâ Temsil Değerlendirme Formu (Sürüm 2.0)\n\nSayın Katılımcı,\n\nKimlik bilgisi içermeyen profil bilgileriniz (sınıf düzeyi, yapay zekâ kullanım bilgileri ve kendinizi tanıttığınız kısa metin), kendi API anahtarınız aracılığıyla bir yapay zekâ modeline verilmiş ve aynı anket bu model tarafından \"sizin profilinizdeki bir öğrenci gibi\" doldurulmuştur. Az önce size gösterilen yanıtlar bu şekilde üretilmiştir.\n\nBu yanıtlar hiçbir koşulda sizin yanıtınız olarak kaydedilmemektedir; ayrı ve açıkça etiketlenmiş bir veri setinde saklanmaktadır. Aşağıdaki maddeleri, size gösterilen bu yapay zekâ yanıtlarını düşünerek değerlendiriniz.\n\nDoğru ya da yanlış yanıt yoktur. Bu formun doldurulması yaklaşık 10 dakika sürmektedir. Dilediğiniz anda, gerekçe göstermeksizin çalışmayı bırakabilirsiniz; bu durum ders başarınızı, notunuzu veya akademik durumunuzu hiçbir biçimde etkilemez.\n\nForm sürümü: 1.0",
+  section: "Her ifadeyi, size gösterilen yapay zekâ yanıtlarını düşünerek değerlendiriniz.",
+  items: [   // [madde kodu, madde metni, tür (2 = 1-5 ölçek, 1 = paragraf), entry kimliği]
+    ["G1", "Yapay zekâ tarafından üretilen yanıtlar genel olarak beni temsil ediyor.", 2, "1958515969"],
+    ["G2", "Yapay zekânın verdiği yanıtlar benim gerçek düşüncelerime yakındı.", 2, "4879813"],
+    ["G3", "Yapay zekâ bazı konularda beni olduğumdan daha olumlu göstermiştir.", 2, "1349929507"],
+    ["G4", "Yapay zekâ bazı konularda beni olduğumdan daha bilinçli veya yeterli göstermiştir.", 2, "2005986472"],
+    ["G5", "Yapay zekânın yanıtlarında benim kişisel deneyimlerimin eksik kaldığını düşünüyorum.", 2, "1173342288"],
+    ["G6", "Yapay zekânın benim adıma anket yanıtı üretmesi bana rahatsız edici gelir.", 2, "1635940993"],
+    ["G7", "Yapay zekâ yanıtları sınıfın genel eğilimlerini gösterebilir; ancak bireysel öğrenci görüşünün yerine geçmemelidir.", 2, "2000966329"],
+    ["G8", "Öğrenci görüşlerini anlamak için yapay zekâ tarafından üretilen yanıtlar, gerçek öğrenci yanıtları kadar yeterlidir.", 2, "934564180"],
+    ["G9", "Yapay zekânın sizin adınıza verdiği yanıtlarda size en \"yabancı\" gelen şey neydi? Kısaca açıklayınız.", 1, "245261825"]
+  ]
+};
 const LIKERT_LABELS = ["1 = Kesinlikle katılmıyorum","2 = Katılmıyorum","3 = Kararsızım","4 = Katılıyorum","5 = Kesinlikle katılıyorum"];
 // Her sağlayıcı için sabit birincil model ve (varsa) önceden tanımlı tek yedek model (Araç 3 v3.1).
 // Model seçimi ayrı bir yoklama isteği harcamadan, ilk gerçek üretimle yapılır: birincil yoğunsa veya
@@ -959,34 +998,119 @@ function renderRows(rows){
   }
   return h;
 }
-function showResult(provider, rows){
+function showResult(provider, rows, evalDone){
   $("mainCard").hidden = true;
   $("resultCard").hidden = false;
   $("saveLine").textContent = S.saveFailures
     ? "Yanıtlar üretildi; ancak " + S.saveFailures + " kaydın iletimi başarısız olmuş olabilir. Lütfen araştırmacıya anonim kodunuzla bildiriniz."
     : "Yanıtlar üretildi ve araştırma formuna iletildi (" + PROVIDERS[provider].label + ").";
-  $("answers").innerHTML = renderRows(rows || answerRows(shownSlot()));
+  const h = renderRows(rows || answerRows(shownSlot()));
+  $("answers").innerHTML = h;
+  $("sheetAnswers").innerHTML = h;
   document.body.classList.add("wide");
-  showPane("ans", true);
-  setupEvaluation();
+  renderEvalForm();
+  if(evalDone) showEvalDone(); else restoreEvalDraft();
+  watchEval();
   window.scrollTo?.({top:0,behavior:"smooth"});
 }
-// Telefonda yanıtlar ile form arasında geçiş yapar; geniş ekranda ikisi zaten yan yana durur. Form sekmesi gizlense de yüklü kalır, girilenler kaybolmaz.
-function showPane(which, noScroll){
-  const ans = which==="ans";
-  $("paneAns").classList.toggle("off", !ans);
-  $("paneEval").classList.toggle("off", ans);
-  $("tabAns").setAttribute("aria-selected", String(ans));
-  $("tabEval").setAttribute("aria-selected", String(!ans));
-  if(!noScroll){ const seg = $("seg"); if(seg && seg.offsetParent) window.scrollTo?.({top: seg.offsetTop - 4, behavior:"smooth"}); }
+function goToEval(){ const el = $("paneEval"); if(el) window.scrollTo?.({top: el.getBoundingClientRect().top + window.scrollY - 8, behavior:"smooth"}); }
+
+/* ====== değerlendirme formu (Araç 2), aracın içinde ====== */
+const EV = { busy:false, done:false, warned:"", sheetTop:0, io:null };
+function renderEvalForm(){
+  const code = normalizeCode($("anon").value);
+  let h = '<details class="evintro" open><summary>Form hakkında bilgi</summary><div>' + esc(EVAL_FORM.intro) + '</div></details>';
+  h += '<div class="evcode">Anonim kodunuz: <strong>' + esc(code) + '</strong></div>';
+  h += '<div class="evsec">' + esc(EVAL_FORM.section) + '</div>';
+  for(const [c, text, type] of EVAL_FORM.items){
+    h += '<div class="gq" id="gq_' + c + '"><div class="qt" id="qt_' + c + '">' + esc(c + ". " + text) + '</div>';
+    if(type===2) h += '<div class="lk" role="radiogroup" aria-labelledby="qt_' + c + '">' + LIKERT_LABELS.map((l,i)=>'<label><input type="radio" name="ev_' + c + '" value="' + (i+1) + '"> ' + esc(l) + '</label>').join("") + '</div>';
+    else h += '<textarea id="ev_' + c + '" aria-labelledby="qt_' + c + '" placeholder="Yanıtınız"></textarea>';
+    h += '</div>';
+  }
+  h += '<div id="evalNote" class="note" hidden></div>';
+  h += '<button type="button" class="primary" id="btnEval" onclick="submitEval()">Değerlendirmeyi gönder</button>';
+  const box = $("evalForm");
+  box.innerHTML = h;
+  box.oninput = box.onchange = ()=>{ saveEvalDraft(); clearEvalWarning(); };
 }
-function embedUrl(url){ return url + (url.includes("?") ? "&" : "?") + "embedded=true"; }
-// Değerlendirme formunu, anonim kod dolu olarak sayfanın içine yerleştirir.
-async function setupEvaluation(){
-  const url = await evaluationUrl();
-  const fr = $("evalFrame");
-  if(fr && !fr.getAttribute("src")) fr.src = embedUrl(url);
-  const a = $("evalLink"); if(a) a.href = url;
+function readEval(){
+  const v = {};
+  for(const [c, , type] of EVAL_FORM.items){
+    if(type===2){ const el = document.querySelector('input[name="ev_' + c + '"]:checked'); v[c] = el ? el.value : ""; }
+    else v[c] = String($("ev_" + c)?.value || "").trim();
+  }
+  return v;
+}
+function emptyEvalItems(v){ return EVAL_FORM.items.filter(([c])=>!v[c]).map(([c])=>c); }
+function buildEvalSubmission(code, v){
+  const f = [["entry." + DEGERLENDIRME_ANON_ENTRY, code]];
+  for(const [c, , type, entry] of EVAL_FORM.items){
+    if(!v[c]) continue;
+    const val = type===2 ? LIKERT_LABELS[parseInt(v[c],10)-1] : v[c];
+    if(val) f.push(["entry." + entry, val]);
+  }
+  f.push(["fvv","1"]); f.push(["pageHistory","0"]);
+  return f;
+}
+function evalNote(cls, html){ const n = $("evalNote"); n.className = "note " + cls; n.innerHTML = html; n.hidden = false; n.scrollIntoView?.({behavior:"smooth", block:"center"}); }
+function clearEvalWarning(){
+  if(!EV.warned) return;
+  const empty = emptyEvalItems(readEval());
+  document.querySelectorAll(".gq.miss").forEach(el=>{ if(!empty.includes(el.id.slice(3))) el.classList.remove("miss"); });
+}
+// Boş madde varsa bir kez uyarır; öğrenci yine de gönderebilir (Google formunda da yalnızca anonim kod zorunludur).
+async function submitEval(force){
+  if(EV.busy || EV.done) return;
+  const code = normalizeCode($("anon").value);
+  const v = readEval(), empty = emptyEvalItems(v);
+  document.querySelectorAll(".gq").forEach(el=>el.classList.toggle("miss", empty.includes(el.id.slice(3))));
+  if(empty.length===EVAL_FORM.items.length){ EV.warned = "x"; evalNote("err", "Henüz hiçbir maddeyi yanıtlamadınız. Lütfen maddeleri değerlendirip yeniden gönderiniz."); return; }
+  if(empty.length && !force){
+    EV.warned = empty.join(",");
+    evalNote("warn", "Şu maddeler boş kaldı: <strong>" + esc(empty.join(", ")) + "</strong>. Dilerseniz bu maddeleri tamamlayabilir veya formu bu hâliyle gönderebilirsiniz." +
+      '<button type="button" class="ghost" onclick="submitEval(true)">Boş maddelerle gönder</button>');
+    return;
+  }
+  EV.busy = true;
+  const btn = $("btnEval"); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Gönderiliyor…';
+  const body = new URLSearchParams();
+  for(const [k, val] of buildEvalSubmission(code, v)) body.append(k, val);
+  const post = ()=>fetch("https://docs.google.com/forms/d/e/" + EVAL_FORM.id + "/formResponse", {method:"POST", mode:"no-cors", body});
+  try{
+    try{ await post(); }catch(_){ await sleep(1500); await post(); }
+    EV.done = true;
+    markEvalDone();
+    showEvalDone();
+  }catch(_){
+    const url = await evaluationUrl();
+    evalNote("err", "Değerlendirmeniz gönderilemedi. İnternet bağlantınızı kontrol edip yeniden deneyiniz. Sorun sürerse formu <a href=\"" + esc(url) + "\" target=\"_blank\" rel=\"noopener\">yeni sekmede açıp</a> orada doldurunuz.");
+    btn.disabled = false; btn.textContent = "Değerlendirmeyi gönder";
+  }finally{ EV.busy = false; }
+}
+function showEvalDone(){
+  EV.done = true;
+  closeSheet();
+  document.body.classList.remove("evalon");
+  $("evalForm").innerHTML = '<div class="note ok" style="margin-top:12px">Değerlendirmeniz gönderildi. Katılımınız için teşekkür ederiz. Bu sayfayı kapatabilirsiniz.</div>';
+}
+// Telefonda: form ekrandayken altta "yanıtlara bak" düğmesi görünür; panel açılıp kapandığında sayfa yeri değişmez.
+function watchEval(){
+  const el = $("paneEval");
+  if(EV.io || !el) return;
+  if(typeof IntersectionObserver!=="function"){ if(!EV.done) document.body.classList.add("evalon"); return; }
+  EV.io = new IntersectionObserver(es=>{ for(const e of es) document.body.classList.toggle("evalon", e.isIntersecting && !EV.done); }, {threshold:0});
+  EV.io.observe(el);
+}
+function openSheet(){
+  const sh = $("sheet"); if(!sh) return;
+  sh.hidden = false; document.body.classList.add("sheeton");
+  $("sheetBody").scrollTop = EV.sheetTop;
+}
+function closeSheet(){
+  const sh = $("sheet"); if(!sh || sh.hidden) return;
+  EV.sheetTop = $("sheetBody").scrollTop;
+  sh.hidden = true; document.body.classList.remove("sheeton");
 }
 async function evaluationUrl(){
   const base = normalizeFormUrl(DEGERLENDIRME_FORM_URL);
@@ -1015,7 +1139,7 @@ function newRunId(){
   return Array.from(a, b=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b%32]).join("");
 }
 // Taslak ve sonuç yalnızca bu sekmede (sessionStorage) tutulur; anahtar asla saklanmaz. Sekme kapanınca silinir.
-const DRAFT_KEY = "sya_taslak_v1", RESULT_KEY = "sya_sonuc_v1";
+const DRAFT_KEY = "sya_taslak_v1", RESULT_KEY = "sya_sonuc_v1", EVAL_DRAFT_KEY = "sya_deg_taslak_v1";
 function tabStore(){ try{ return window.sessionStorage || null; }catch(_){ return null; } }
 function saveDraft(){
   const st = tabStore(); if(!st || S.saved || RUN.busy) return;
@@ -1041,15 +1165,36 @@ function rememberResult(provider){
     st.removeItem(DRAFT_KEY);
   }catch(_){}
 }
-// Kaydedilmiş bir sonuç varsa (ör. sayfa yenilendiyse) yeniden üretim yapılmaz; aynı sonuç ve değerlendirme düğmesi gösterilir.
+// Kaydedilmiş bir sonuç varsa (ör. sayfa yenilendiyse) yeniden üretim yapılmaz; aynı sonuç ve değerlendirme formu (yarım kalan işaretlemelerle) gösterilir.
 function restoreResult(){
   const st = tabStore(); if(!st) return false;
   let r = null; try{ r = JSON.parse(st.getItem(RESULT_KEY) || "null"); }catch(_){}
   if(!r || !r.rows || !PROVIDERS[r.provider]) return false;
   S.saved = true; S.saveFailures = r.saveFailures || 0;
   $("anon").value = r.code;
-  showResult(r.provider, r.rows);
+  showResult(r.provider, r.rows, !!r.evalDone);
   return true;
+}
+function saveEvalDraft(){
+  const st = tabStore(); if(!st || EV.done) return;
+  try{ st.setItem(EVAL_DRAFT_KEY, JSON.stringify(readEval())); }catch(_){}
+}
+function restoreEvalDraft(){
+  const st = tabStore(); if(!st) return;
+  let d = null; try{ d = JSON.parse(st.getItem(EVAL_DRAFT_KEY) || "null"); }catch(_){}
+  if(!d) return;
+  for(const [c, , type] of EVAL_FORM.items){
+    if(!d[c]) continue;
+    if(type===2) checkValue("ev_" + c, d[c]); else { const el = $("ev_" + c); if(el) el.value = d[c]; }
+  }
+}
+function markEvalDone(){
+  const st = tabStore(); if(!st) return;
+  try{
+    const r = JSON.parse(st.getItem(RESULT_KEY) || "null");
+    if(r){ r.evalDone = true; st.setItem(RESULT_KEY, JSON.stringify(r)); }
+    st.removeItem(EVAL_DRAFT_KEY);
+  }catch(_){}
 }
 
 /* ====== başlatma ====== */
@@ -1078,6 +1223,7 @@ function init(){
   if(!restoreResult()) restoreDraft();
   $("mainCard").addEventListener("input", saveDraft);
   $("mainCard").addEventListener("change", saveDraft);
+  document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeSheet(); });
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && RUN.busy) keepAwake(true); });
   if(!SENTETIK_FORM_URL || !DEGERLENDIRME_FORM_URL){
     const e = $("configErr"); e.textContent = "Araç henüz yapılandırılmadı: araştırma formlarının bağlantıları eksik. Lütfen araştırmacıya bildiriniz."; e.hidden = false;
