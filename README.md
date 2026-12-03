@@ -33,6 +33,7 @@ Betik formu bu yapıyla kurar; elle değiştirilmemelidir.
 | `A10 kaynağı` | kısa yanıt | birinci oturum / yeniden yazıldı |
 | `Ders adı` | kısa yanıt | D bölümü için düşünülen ders |
 | `Üretim zamanı` | kısa yanıt | ISO zaman damgası |
+| `Üretim kimliği` | kısa yanıt | Aynı tıklamada üretilen altı satırın ortak kimliği (isteğe bağlı alan; `kurulum/Uretim_Kimligi_Alani_Ekle.gs` ile eklenir) |
 | `Profil girdisi` | paragraf | Modele verilen profil bilgileri (JSON) |
 | `Ham çıktı` | paragraf | Modelin ham çıktısı |
 | `B1.` … `E6.` | çoktan seçmeli | `1 = Kesinlikle katılmıyorum` … `5 = Kesinlikle katılıyorum` |
@@ -50,17 +51,17 @@ Betik formu bu yapıyla kurar; elle değiştirilmemelidir.
 | OpenAI | `gpt-6.1-terra` | temperature varsayılan, reasoning effort low |
 | Anthropic | `claude-haiku-5-5` | temperature 1.0, max tokens 8000 |
 
-Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca değiştirilmez. Yedek modele geçiş yoktur. Anahtarın türü önekinden tanınır: `AIza…` Gemini, `sk-ant-…` Anthropic, diğer `sk-…` OpenAI.
+Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca değiştirilmez. Yedek modele geçiş yoktur. Anahtarın türü önekinden tanınır: `AQ.…` veya `AIza…` Gemini, `sk-ant-…` Anthropic, diğer `sk-…` OpenAI.
 
 ---
 
 ## 3. Öğrenci akışı
 
 1. Anonim kod (ad baş harfi + telefonun son dört hanesi, ör. A3412).
-2. API anahtarı. Araç sağlayıcıyı tanır ve gösterir. Anahtar saklanmaz, yalnızca tarayıcıdan sağlayıcıya gider.
-3. Profil: A1, A4-A9 (Araç 1 seçenekleriyle), D bölümü için ders adı, A10 tanıtım metni ve metnin kaynağı.
+2. API anahtarı. Araç sağlayıcıyı önekinden tanır ve üretim yapmadan, ücret doğurmayan bir model bilgisi sorgusuyla anahtarın geçerliliğini ve modele erişimi sınar. Sağlayıcının reddettiği anahtarla üretim başlatılmaz. Anahtar saklanmaz, yalnızca tarayıcıdan sağlayıcıya gider.
+3. Profil: A1, A4-A9 (Araç 1 seçenekleriyle), D bölümü için ders adı, A10 tanıtım metni (en az 80 karakter; metnin üstünde karakter ve cümle sayacı var) ve metnin kaynağı.
 4. Onay kutusu (birinci oturumda Onam 2 ve 3 işaretlenmiş olmalı).
-5. **Yanıtları üret:** altı istek paralel gönderilir. Bir üretim teknik nedenle başarısız olursa (ağ, kota, eksik madde) yalnızca o üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
+5. **Yanıtları üret:** altı istek üçer üçer gönderilir; ekranda geçen süre ve her üretimin durumu görünür. Sağlayıcı yoğunluğu (429, 5xx) veya ağ hatasında üretim artan aralıklarla (5, 12, 25, 40 sn) en çok beş kez denenir; çözümlenemeyen veya eksik yanıtta iki kez denenir. Yalnızca başarısız üretim yinelenir; deneme sayısı kayda geçer. Bütün üretimler tamamlanmadan hiçbir şey kaydedilmez ve gösterilmez. Tamamlanamayan üretimler için "yeniden dene" düğmesi çıkar; profil bilgileri bu aşamada kilitlenir.
 6. Altı üretim sentetik forma ayrı satırlar olarak gönderilir, ardından öğrenciye profil-temelli 1. üretim gösterilir. **Yeniden üretme veya yanıt seçme yoktur.**
 7. **Değerlendirme formunu aç:** Araç 2 formu, anonim kod önceden doldurulmuş olarak yeni sekmede açılır; öğrenci formu doldururken yanıtlara bakabilir.
 
@@ -68,14 +69,23 @@ Modeller `index.html` başındaki `PROVIDERS` sabitindedir; veri toplama boyunca
 
 ## 4. Teknik notlar
 
-- **Form okuma aracısı:** Google Forms sayfası tarayıcıdan doğrudan okunamadığı için araç yalnızca `FORM_PROXY` sabitindeki Apps Script aracısını kullanır. Form adresleri ve aracı sayfa bağlantısıyla değiştirilemez.
+### Sınıf ortamı (20 öğrencinin aynı anda kullanması)
+
+- **Paylaşılan kaynak yok:** Her öğrenci kendi anahtarını kullandığı için öğrenciler birbirinin kotasını tüketmez.
+- **Formun yapısı sayfaya gömülüdür** (`SENTETIK_FORM_SNAPSHOT`, `DEGERLENDIRME_ANON_ENTRY`). Öğrenciler formu Apps Script aracısı üzerinden okumaz; aracı yalnızca görüntü geçersizse yedek olarak kullanılır. **Sentetik form veya değerlendirme formu değiştirilirse görüntü yenilenmelidir**; test `embedded form snapshot…` görüntünün tutarlılığını denetler.
+- **Ekran açık tutulur:** Üretim sürerken Wake Lock API ile telefon ekranının kararması engellenir (destekleyen tarayıcılarda).
+- **Sayfa yenilenirse:** Profil taslağı ve, kayıttan sonra, öğrenciye gösterilen yanıt yalnızca o sekmede (`sessionStorage`) tutulur. Yenilenen sayfa yeniden üretim yapmaz; aynı sonucu ve değerlendirme düğmesini gösterir. Anahtar hiçbir zaman saklanmaz; sekme kapanınca her şey silinir.
+
+### Diğer
+
+- **Form okuma aracısı (yedek):** Gömülü görüntü geçersizse araç formu `FORM_PROXY` sabitindeki Apps Script aracısı üzerinden okur. Form adresleri ve aracı sayfa bağlantısıyla değiştirilemez.
 - **Gönderim:** Her satır `formResponse` uç noktasına `no-cors` POST ile iletilir. Google'dan dönen sonuç tarayıcıda okunamadığı için araç kesin teslim iddiasında bulunmaz; ağ hatasında bir kez yineler, yine başarısızsa öğrenciye araştırmacıya bildirmesini söyler.
 - **Tarayıcıdan doğrudan çağrı:** OpenAI ve Anthropic API'leri tarayıcıdan çağrılır; Anthropic için `anthropic-dangerous-direct-browser-access` başlığı gönderilir. Anahtar adres satırında yer almaz.
-- **Gizlilik:** Sayfa kalıcı tarayıcı depolaması kullanmaz. Sağlayıcıya profil bilgileri, A10 metni ve anket maddeleri gider; anonim kod gönderilmez. Sıfır-bağlam isteminde hiçbir kişisel bilgi yoktur.
+- **Gizlilik:** Sayfa kalıcı tarayıcı depolaması kullanmaz; yalnızca sekme kapanınca silinen `sessionStorage` kullanılır ve anahtar oraya yazılmaz. Sağlayıcıya profil bilgileri, A10 metni ve anket maddeleri gider; anonim kod gönderilmez. Sıfır-bağlam isteminde hiçbir kişisel bilgi yoktur.
 
 ### Analiz notları
 
-- Aynı öğrenci sayfayı yenileyip yeniden üretim yapabilir. Araç 3 v3, bölüm 7'ye göre aynı kodla birden fazla kayıt varsa **zaman damgası en erken olan** altı satır kullanılır.
+- Aynı öğrenci yeni bir sekmede yeniden üretim yapabilir. Araç 3 v3, bölüm 7'ye göre aynı kodla birden fazla kayıt varsa **zaman damgası en erken olan** altı satır kullanılır; `Üretim kimliği` alanı eklendiyse bu altı satır kimlikle kesin olarak ayrılır.
 - Öğrenciye gösterilen yanıt: `Koşul = Profil-temelli` ve `Tekrar = 1` olan satır.
 
 ---
